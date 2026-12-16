@@ -109,6 +109,10 @@ const SHOT_DAMAGE = 20;
 const SHOT_RANGE = 600;
 const SHOT_COOLDOWN_MS = 250;
 const RESPAWN_DELAY_MS = 3000;
+const PLAYER_HITBOXES = [
+  { offsetX: 0, offsetY: -17, radius: 11 },
+  { offsetX: 0, offsetY: 3, radius: 12 },
+];
 
 function broadcast(message, except) {
   for (const client of world.sockets) {
@@ -221,14 +225,16 @@ wss.on("connection", (socket) => {
       let nearestDistance = SHOT_RANGE;
       for (const candidate of world.clients.values()) {
         if (candidate.id === player.id || candidate.health <= 0 || candidate.deadUntil > now) continue;
-        const offsetX = candidate.x - shot.x;
-        const offsetY = candidate.y - shot.y;
-        const distance = offsetX * x + offsetY * y;
-        if (distance < 0 || distance > nearestDistance) continue;
-        const perpendicularDistance = Math.abs(offsetX * y - offsetY * x);
-        if (perpendicularDistance > 20) continue;
-        target = candidate;
-        nearestDistance = distance;
+        for (const hitbox of PLAYER_HITBOXES) {
+          const offsetX = candidate.x + hitbox.offsetX - shot.x;
+          const offsetY = candidate.y + hitbox.offsetY - shot.y;
+          const distance = offsetX * x + offsetY * y;
+          if (distance < 0 || distance > nearestDistance) continue;
+          const perpendicularDistance = Math.abs(offsetX * y - offsetY * x);
+          if (perpendicularDistance > hitbox.radius) continue;
+          target = candidate;
+          nearestDistance = distance;
+        }
       }
 
       if (!target) return;

@@ -13,9 +13,17 @@ const chatMessages = document.getElementById("chatMessages");
 const chatForm = document.getElementById("chatForm");
 const chatInput = document.getElementById("chatInput");
 const chatSend = document.getElementById("chatSend");
+const fireButton = document.getElementById("fireButton");
+const killBoard = document.getElementById("killBoard");
+const killFeed = document.getElementById("killFeed");
+const healthValue = document.getElementById("healthValue");
+const healthBar = document.getElementById("healthBar");
+const deathOverlay = document.getElementById("deathOverlay");
+const respawnCountdown = document.getElementById("respawnCountdown");
 
 const players = new Map();
 const keys = new Set();
+const shots = [];
 let socket;
 let selfId;
 let authToken = sessionStorage.getItem("gameToken");
@@ -26,6 +34,9 @@ let lastMoveSentTime = 0;
 const MOVE_SPEED = 620;
 const NETWORK_SEND_INTERVAL = 20;
 const REMOTE_RENDER_DELAY = 100;
+const SHOT_SPEED = 900;
+const SHOT_LIFETIME = 700;
+const MAX_HEALTH = 60;
 const movementKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"]);
 const WORLD_WIDTH = 1000;
 const WORLD_HEIGHT = 680;
@@ -76,15 +87,21 @@ function connect() {
       selfId = message.id;
       players.clear();
       for (const player of message.players) {
+        player.health ??= MAX_HEALTH;
+        player.kills ??= 0;
+        player.deadUntil ??= 0;
+        player.facing ??= { x: 0, y: 1 };
         if (player.id !== selfId) {
           player.snapshots = [{ x: player.x, y: player.y, time: performance.now() - REMOTE_RENDER_DELAY }];
         }
         players.set(player.id, player);
       }
+      updateHud();
       chatMessages.replaceChildren();
       for (const chatMessage of message.chatHistory || []) appendChatMessage(chatMessage);
       chatInput.disabled = false;
       chatSend.disabled = false;
+      fireButton.disabled = false;
       status.textContent = `線上 ${players.size} 人`;
     } else if (message.type === "playerJoined") {
       message.player.snapshots = [{
@@ -92,18 +109,57 @@ function connect() {
         y: message.player.y,
         time: performance.now() - REMOTE_RENDER_DELAY,
       }];
+      message.player.health ??= MAX_HEALTH;
+      message.player.kills ??= 0;
+      message.player.deadUntil ??= 0;
       players.set(message.player.id, message.player);
+      updateHud();
       status.textContent = `線上 ${players.size} 人`;
     } else if (message.type === "playerMoved") {
       const player = players.get(message.id);
       if (player && message.id !== selfId) {
         recordPosition(player, message.x, message.y, performance.now());
+        if (message.facing) player.facing = message.facing;
       }
     } else if (message.type === "playerLeft") {
       players.delete(message.id);
+      updateHud();
       status.textContent = `線上 ${players.size} 人`;
     } else if (message.type === "chatMessage") {
       appendChatMessage(message.message);
+    } else if (message.type === "shotFired") {
+      shots.push({ ...message, startedAt: performance.now() });
+    } else if (message.type === "playerHealth") {
+      const player = players.get(message.id);
+      if (player) player.health = message.health;
+      updateHud();
+    } else if (message.type === "playerDied") {
+      const victim = players.get(message.victimId);
+      const killer = players.get(message.killerId);
+      if (victim) {
+        victim.health = 0;
+        victim.deadUntil = message.respawnAt;
+        victim.kills = 0;
+      }
+      if (killer) killer.kills = message.killerKills;
+      addKillFeedMessage(`${message.killerName} 把 ${message.victimName} 擊倒了`);
+      if (message.victimId === selfId) {
+        keys.clear();
+        fireButton.disabled = true;
+        deathOverlay.classList.remove("hidden");
+      }
+      updateHud();
+    } else if (message.type === "playerRespawned") {
+      const player = players.get(message.player.id);
+      if (player) {
+        Object.assign(player, message.player);
+        player.snapshots = [];
+      }
+      if (message.player.id === selfId) {
+        deathOverlay.classList.add("hidden");
+        fireButton.disabled = false;
+      }
+      updateHud();
     }
   });
 
@@ -111,9 +167,39 @@ function connect() {
     selfId = null;
     chatInput.disabled = true;
     chatSend.disabled = true;
+    fireButton.disabled = true;
     status.textContent = "連線已中斷，正在重連...";
     setTimeout(connect, 1500);
   });
+}
+
+function updateHud() {
+  const self = players.get(selfId);
+  const health = Math.max(0, Math.min(MAX_HEALTH, self?.health ?? MAX_HEALTH));
+  healthValue.textContent = `${health} / ${MAX_HEALTH}`;
+  healthBar.style.width = `${(health / MAX_HEALTH) * 100}%`;
+  healthBar.style.background = health <= 20 ? "#bd3d2c" : health <= 40 ? "#d29438" : "#80a64b";
+
+  const ranking = [...players.values()]
+    .sort((a, b) => b.kills - a.kills || a.name.localeCompare(b.name))
+    .slice(0, 5);
+  killBoard.replaceChildren();
+  for (const [index, player] of ranking.entries()) {
+    const row = document.createElement("li");
+    row.classList.toggle("is-self", player.id === selfId);
+    row.textContent = `${index + 1}. ${player.name} — ${player.kills} 擊殺`;
+    killBoard.append(row);
+  }
+}
+
+function addKillFeedMessage(text) {
+  const entry = document.createElement("p");
+  entry.textContent = text;
+  killFeed.prepend(entry);
+  while (killFeed.childElementCount > 3) {
+    killFeed.lastElementChild.remove();
+  }
+  setTimeout(() => entry.remove(), 6000);
 }
 
 function appendChatMessage(message) {
@@ -178,6 +264,20 @@ window.addEventListener("keyup", (event) => {
 
 window.addEventListener("blur", () => keys.clear());
 
+function fire() {
+  const self = players.get(selfId);
+  if (!selfId || self?.health <= 0 || self?.deadUntil > Date.now() || socket?.readyState !== WebSocket.OPEN) return;
+  socket.send(JSON.stringify({ type: "fire" }));
+}
+
+canvas.addEventListener("pointerdown", (event) => {
+  if (event.pointerType === "mouse" && event.button === 0) {
+    event.preventDefault();
+    fire();
+  }
+});
+fireButton.addEventListener("click", fire);
+
 for (const button of document.querySelectorAll(".touch-controls [data-key]")) {
   const key = button.dataset.key;
   const release = () => keys.delete(key);
@@ -195,7 +295,7 @@ function tick(now) {
   const elapsedSeconds = Math.min((now - lastFrameTime) / 1000, 0.05);
   lastFrameTime = now;
   const self = players.get(selfId);
-  if (self) {
+  if (self && self.health > 0 && self.deadUntil <= Date.now()) {
     let dx = 0;
     let dy = 0;
     if (keys.has("ArrowLeft") || keys.has("a")) dx--;
@@ -205,16 +305,23 @@ function tick(now) {
     if (dx || dy) {
       const scale = dx && dy ? Math.SQRT1_2 : 1;
       const distance = MOVE_SPEED * elapsedSeconds;
+      const directionLength = Math.hypot(dx, dy);
+      self.facing = { x: dx / directionLength, y: dy / directionLength };
       self.x = Math.max(60, Math.min(WORLD_WIDTH - 60, self.x + dx * distance * scale));
       self.y = Math.max(210, Math.min(WORLD_HEIGHT - 45, self.y + dy * distance * scale));
       if (now - lastMoveSentTime >= NETWORK_SEND_INTERVAL) {
-        socket.send(JSON.stringify({ type: "move", x: self.x, y: self.y }));
+        socket.send(JSON.stringify({ type: "move", x: self.x, y: self.y, facing: self.facing }));
         lastMoveSentTime = now;
       }
     }
   }
 
   const renderTime = now - REMOTE_RENDER_DELAY;
+  const localPlayer = players.get(selfId);
+  if (localPlayer?.deadUntil > Date.now()) {
+    const seconds = Math.max(1, Math.ceil((localPlayer.deadUntil - Date.now()) / 1000));
+    respawnCountdown.textContent = `${seconds} 秒後復活`;
+  }
   for (const player of players.values()) {
     if (player.id === selfId || !player.snapshots?.length) continue;
 
@@ -513,11 +620,39 @@ function draw() {
     }
   }
 
+  const renderTime = performance.now();
+  for (let index = shots.length - 1; index >= 0; index--) {
+    const shot = shots[index];
+    const age = renderTime - shot.startedAt;
+    if (age >= SHOT_LIFETIME) {
+      shots.splice(index, 1);
+      continue;
+    }
+
+    const distance = SHOT_SPEED * age / 1000;
+    const x = shot.x + shot.dx * distance;
+    const y = shot.y + shot.dy * distance;
+    ctx.beginPath();
+    ctx.moveTo(x - shot.dx * 12, y - shot.dy * 12);
+    ctx.lineTo(x, y);
+    ctx.strokeStyle = "#ffcf63";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.stroke();
+  }
+
+  const leader = [...players.values()]
+    .filter((player) => player.kills > 0)
+    .sort((a, b) => b.kills - a.kills || a.name.localeCompare(b.name))[0];
+
   for (const player of players.values()) {
     const x = player.x;
     const y = player.y;
+    const isDead = player.deadUntil > Date.now();
     const outline = "#493827";
     const skin = "#d9b18a";
+    ctx.save();
+    ctx.globalAlpha = isDead ? 0.4 : 1;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
@@ -554,6 +689,27 @@ function draw() {
     ctx.lineWidth = 3.5;
     ctx.stroke();
 
+    const facing = player.facing || { x: 0, y: 1 };
+    ctx.save();
+    ctx.translate(x + facing.x * 5, y + facing.y * 1);
+    ctx.rotate(Math.atan2(facing.y, facing.x));
+    ctx.fillStyle = "#443225";
+    ctx.fillRect(-2, -4, 17, 7);
+    ctx.fillStyle = "#24211e";
+    ctx.fillRect(12, -3, 12, 4);
+    ctx.fillStyle = "#745039";
+    ctx.beginPath();
+    ctx.moveTo(2, 2);
+    ctx.lineTo(8, 2);
+    ctx.lineTo(6, 10);
+    ctx.lineTo(1, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#2f261f";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+
     ctx.beginPath();
     ctx.ellipse(x, y - 17, 9, 12, 0, 0, Math.PI * 2);
     ctx.fillStyle = skin;
@@ -580,6 +736,23 @@ function draw() {
     ctx.strokeStyle = outline;
     ctx.stroke();
 
+    if (leader?.id === player.id) {
+      ctx.fillStyle = "#f4c84f";
+      ctx.strokeStyle = "#704617";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x - 9, y - 54);
+      ctx.lineTo(x - 8, y - 64);
+      ctx.lineTo(x - 3, y - 59);
+      ctx.lineTo(x, y - 66);
+      ctx.lineTo(x + 4, y - 59);
+      ctx.lineTo(x + 9, y - 64);
+      ctx.lineTo(x + 10, y - 54);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
     if (player.id === selfId) {
       ctx.beginPath();
       ctx.ellipse(x, y + 29, 15, 4, 0, 0, Math.PI * 2);
@@ -592,6 +765,20 @@ function draw() {
     ctx.font = "bold 13px Georgia";
     ctx.textAlign = "center";
     ctx.fillText(player.name, x, y - 47);
+
+    if (isDead) {
+      ctx.fillStyle = "#4d3021";
+      ctx.font = "bold 11px system-ui";
+      ctx.fillText("倒下", x, y + 42);
+    } else {
+      const barWidth = 28;
+      const barY = y + 34;
+      ctx.fillStyle = "rgba(45, 28, 18, 0.85)";
+      ctx.fillRect(x - barWidth / 2, barY, barWidth, 4);
+      ctx.fillStyle = player.health <= 20 ? "#bd3d2c" : player.health <= 40 ? "#d29438" : "#80a64b";
+      ctx.fillRect(x - barWidth / 2, barY, barWidth * (player.health / MAX_HEALTH), 4);
+    }
+    ctx.restore();
   }
 
   ctx.restore();

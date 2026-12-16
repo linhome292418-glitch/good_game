@@ -24,6 +24,23 @@
             <button type="button" data-key="ArrowRight" aria-label="向右移動">▶</button>
             <button type="button" data-key="ArrowDown" aria-label="向下移動">▼</button>
           </div>
+          <button id="fireButton" class="fire-button" type="button" aria-label="開火" disabled>開火</button>
+          <div class="game-hud">
+            <section class="kill-board" aria-label="擊殺榜">
+              <h2>擊殺榜</h2>
+              <ol id="killBoard"></ol>
+            </section>
+            <section id="killFeed" class="kill-feed" aria-label="最新擊殺"></section>
+            <div class="health-display" aria-label="玩家生命值">
+              <span>生命</span>
+              <strong id="healthValue">60 / 60</strong>
+              <div class="health-track"><div id="healthBar"></div></div>
+            </div>
+          </div>
+          <div id="deathOverlay" class="death-overlay hidden" role="status" aria-live="assertive">
+            <strong>[你豬了]</strong>
+            <span id="respawnCountdown">3 秒後復活</span>
+          </div>
         </div>
         <section class="chat-panel" aria-label="世界聊天">
           <h2>世界聊天</h2>
@@ -34,7 +51,7 @@
           </form>
         </div>
       </div>
-      <div class="help">使用方向鍵或 WASD 探索西部小鎮；鏡頭會跟著你移動，所有玩家都在同一個世界。</div>
+      <div class="help">使用方向鍵或 WASD 移動；滑鼠左鍵或「開火」按鈕射擊。人物會朝最後移動的方向開火。</div>
     </main>
     <div id="loginOverlay" class="overlay">
       <section class="login-card" role="dialog" aria-modal="true" aria-labelledby="loginTitle">

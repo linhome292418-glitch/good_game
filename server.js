@@ -104,6 +104,11 @@ const wss = new WebSocket.Server({ server });
 const world = { clients: new Map(), sockets: new Set() };
 const chatHistory = [];
 const CHAT_HISTORY_LIMIT = 50;
+const MAX_HEALTH = 60;
+const SHOT_DAMAGE = 20;
+const SHOT_RANGE = 600;
+const SHOT_COOLDOWN_MS = 250;
+const RESPAWN_DELAY_MS = 3000;
 
 function broadcast(message, except) {
   for (const client of world.sockets) {
@@ -118,6 +123,7 @@ wss.on("connection", (socket) => {
   let player = null;
   let authenticatedName = null;
   let lastChatAt = 0;
+  let lastShotAt = 0;
 
   socket.on("message", (raw) => {
     let message;
@@ -140,6 +146,10 @@ wss.on("connection", (socket) => {
         name: authenticatedName,
         x: 400 + Math.random() * 200,
         y: 240 + Math.random() * 120,
+        facing: { x: 0, y: 1 },
+        health: MAX_HEALTH,
+        kills: 0,
+        deadUntil: 0,
         color: palette[Math.floor(Math.random() * palette.length)],
       };
       world.clients.set(id, player);
@@ -169,10 +179,89 @@ wss.on("connection", (socket) => {
     }
 
     if (message.type === "move" && player) {
-      player.x = Math.max(60, Math.min(940, Number(message.x)));
-      player.y = Math.max(210, Math.min(635, Number(message.y)));
-      if (!Number.isFinite(player.x) || !Number.isFinite(player.y)) return;
-      broadcast({ type: "playerMoved", id, x: player.x, y: player.y });
+      if (player.health <= 0 || player.deadUntil > Date.now()) return;
+      const x = Number(message.x);
+      const y = Number(message.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      player.x = Math.max(60, Math.min(940, x));
+      player.y = Math.max(210, Math.min(635, y));
+
+      const facingX = Number(message.facing?.x);
+      const facingY = Number(message.facing?.y);
+      if (
+        Number.isFinite(facingX) &&
+        Number.isFinite(facingY) &&
+        Math.abs(facingX) <= 1 &&
+        Math.abs(facingY) <= 1 &&
+        (facingX !== 0 || facingY !== 0)
+      ) {
+        const length = Math.hypot(facingX, facingY);
+        player.facing = { x: facingX / length, y: facingY / length };
+      }
+      broadcast({ type: "playerMoved", id, x: player.x, y: player.y, facing: player.facing });
+      return;
+    }
+
+    if (message.type === "fire" && player) {
+      const now = Date.now();
+      if (player.health <= 0 || player.deadUntil > now || now - lastShotAt < SHOT_COOLDOWN_MS) return;
+      lastShotAt = now;
+      const { x, y } = player.facing;
+      const shot = {
+        type: "shotFired",
+        id,
+        x: player.x + x * 18,
+        y: player.y + y * 18,
+        dx: x,
+        dy: y,
+      };
+      broadcast(shot);
+
+      let target = null;
+      let nearestDistance = SHOT_RANGE;
+      for (const candidate of world.clients.values()) {
+        if (candidate.id === player.id || candidate.health <= 0 || candidate.deadUntil > now) continue;
+        const offsetX = candidate.x - shot.x;
+        const offsetY = candidate.y - shot.y;
+        const distance = offsetX * x + offsetY * y;
+        if (distance < 0 || distance > nearestDistance) continue;
+        const perpendicularDistance = Math.abs(offsetX * y - offsetY * x);
+        if (perpendicularDistance > 20) continue;
+        target = candidate;
+        nearestDistance = distance;
+      }
+
+      if (!target) return;
+
+      target.health = Math.max(0, target.health - SHOT_DAMAGE);
+      if (target.health > 0) {
+        broadcast({ type: "playerHealth", id: target.id, health: target.health });
+        return;
+      }
+
+      target.deadUntil = now + RESPAWN_DELAY_MS;
+      target.kills = 0;
+      player.kills += 1;
+      broadcast({
+        type: "playerDied",
+        victimId: target.id,
+        victimName: target.name,
+        killerId: player.id,
+        killerName: player.name,
+        killerKills: player.kills,
+        respawnAt: target.deadUntil,
+      });
+
+      const respawnAt = target.deadUntil;
+      setTimeout(() => {
+        if (world.clients.get(target.id) !== target || target.deadUntil !== respawnAt) return;
+        target.x = 100 + Math.random() * 800;
+        target.y = 230 + Math.random() * 380;
+        target.facing = { x: 0, y: 1 };
+        target.health = MAX_HEALTH;
+        target.deadUntil = 0;
+        broadcast({ type: "playerRespawned", player: target });
+      }, RESPAWN_DELAY_MS);
     }
   });
 

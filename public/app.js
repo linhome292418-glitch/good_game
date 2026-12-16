@@ -9,6 +9,10 @@ const authError = document.getElementById("authError");
 const registerTab = document.getElementById("registerTab");
 const loginTab = document.getElementById("loginTab");
 const authSubmit = document.getElementById("authSubmit");
+const chatMessages = document.getElementById("chatMessages");
+const chatForm = document.getElementById("chatForm");
+const chatInput = document.getElementById("chatInput");
+const chatSend = document.getElementById("chatSend");
 
 const players = new Map();
 const keys = new Set();
@@ -77,6 +81,10 @@ function connect() {
         }
         players.set(player.id, player);
       }
+      chatMessages.replaceChildren();
+      for (const chatMessage of message.chatHistory || []) appendChatMessage(chatMessage);
+      chatInput.disabled = false;
+      chatSend.disabled = false;
       status.textContent = `線上 ${players.size} 人`;
     } else if (message.type === "playerJoined") {
       message.player.snapshots = [{
@@ -94,13 +102,44 @@ function connect() {
     } else if (message.type === "playerLeft") {
       players.delete(message.id);
       status.textContent = `線上 ${players.size} 人`;
+    } else if (message.type === "chatMessage") {
+      appendChatMessage(message.message);
     }
   });
 
   socket.addEventListener("close", () => {
+    selfId = null;
+    chatInput.disabled = true;
+    chatSend.disabled = true;
     status.textContent = "連線已中斷，正在重連...";
     setTimeout(connect, 1500);
   });
+}
+
+function appendChatMessage(message) {
+  const entry = document.createElement("article");
+  entry.className = "chat-message";
+
+  const header = document.createElement("header");
+  const name = document.createElement("strong");
+  name.textContent = message.name;
+  const time = document.createElement("time");
+  time.dateTime = new Date(message.time).toISOString();
+  time.textContent = new Date(message.time).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  header.append(name, time);
+
+  const text = document.createElement("p");
+  text.textContent = message.text;
+  entry.append(header, text);
+  chatMessages.append(entry);
+
+  while (chatMessages.childElementCount > 50) {
+    chatMessages.firstElementChild.remove();
+  }
+  chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
 function join() {
@@ -114,6 +153,16 @@ function join() {
     token: authToken,
   }));
 }
+
+chatForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = chatInput.value.trim();
+  if (!text || !selfId || socket?.readyState !== WebSocket.OPEN) return;
+
+  socket.send(JSON.stringify({ type: "chat", text }));
+  chatInput.value = "";
+  chatInput.focus();
+});
 
 window.addEventListener("keydown", (event) => {
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;

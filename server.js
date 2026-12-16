@@ -102,6 +102,8 @@ const server = http.createServer((request, response) => {
 
 const wss = new WebSocket.Server({ server });
 const world = { clients: new Map(), sockets: new Set() };
+const chatHistory = [];
+const CHAT_HISTORY_LIMIT = 50;
 
 function broadcast(message, except) {
   for (const client of world.sockets) {
@@ -115,6 +117,7 @@ wss.on("connection", (socket) => {
   const id = randomUUID();
   let player = null;
   let authenticatedName = null;
+  let lastChatAt = 0;
 
   socket.on("message", (raw) => {
     let message;
@@ -142,8 +145,26 @@ wss.on("connection", (socket) => {
       world.clients.set(id, player);
       world.sockets.add(socket);
 
-      socket.send(JSON.stringify({ type: "joined", id, players: [...world.clients.values()] }));
+      socket.send(JSON.stringify({
+        type: "joined",
+        id,
+        players: [...world.clients.values()],
+        chatHistory,
+      }));
       broadcast({ type: "playerJoined", player }, socket);
+      return;
+    }
+
+    if (message.type === "chat" && player) {
+      const text = typeof message.text === "string" ? message.text.trim() : "";
+      const now = Date.now();
+      if (!text || Array.from(text).length > 200 || now - lastChatAt < 500) return;
+
+      lastChatAt = now;
+      const chatMessage = { name: player.name, text, time: now };
+      chatHistory.push(chatMessage);
+      if (chatHistory.length > CHAT_HISTORY_LIMIT) chatHistory.shift();
+      broadcast({ type: "chatMessage", message: chatMessage });
       return;
     }
 

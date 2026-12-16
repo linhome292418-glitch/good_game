@@ -1,0 +1,169 @@
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const { randomUUID, randomBytes, scryptSync, timingSafeEqual } = require("node:crypto");
+const WebSocket = require("ws");
+
+const publicDir = path.join(__dirname, "public");
+const accountsFile = path.join(__dirname, "accounts.json");
+let accounts = {};
+if (fs.existsSync(accountsFile)) {
+  try {
+    accounts = JSON.parse(fs.readFileSync(accountsFile, "utf8"));
+  } catch {
+    accounts = {};
+  }
+}
+const sessions = new Map();
+
+function normalizeName(name) {
+  return String(name || "").trim().slice(0, 16).toLowerCase();
+}
+
+function hashPassword(password, salt = randomBytes(16).toString("hex")) {
+  const hash = scryptSync(password, salt, 64).toString("hex");
+  return { salt, hash };
+}
+
+function verifyPassword(password, account) {
+  const actual = Buffer.from(scryptSync(password, account.salt, 64).toString("hex"), "hex");
+  const expected = Buffer.from(account.hash, "hex");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+function saveAccounts() {
+  fs.writeFileSync(accountsFile, JSON.stringify(accounts, null, 2));
+}
+
+async function readJson(request) {
+  let body = "";
+  for await (const chunk of request) body += chunk;
+  if (body.length > 4096) throw new Error("Invalid request");
+  return JSON.parse(body || "{}");
+}
+
+const server = http.createServer((request, response) => {
+  const url = new URL(request.url, "http://localhost");
+  if (request.method === "POST" && url.pathname === "/api/auth") {
+    readJson(request).then((data) => {
+      const action = data.action === "login" ? "login" : "register";
+      const name = normalizeName(data.name);
+      const password = String(data.password || "");
+      if (name.length < 2 || !/^[a-z0-9_-]+$/i.test(name)) {
+        response.writeHead(400, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ error: "名字需為 2 至 16 個英數字、底線或連字號" }));
+        return;
+      }
+      if (password.length < 6 || password.length > 72) {
+        response.writeHead(400, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ error: "密碼需為 6 至 72 個字元" }));
+        return;
+      }
+
+      if (action === "register") {
+        if (accounts[name]) {
+          response.writeHead(409, { "Content-Type": "application/json" });
+          response.end(JSON.stringify({ error: "此名字已被註冊" }));
+          return;
+        }
+        accounts[name] = hashPassword(password);
+        saveAccounts();
+      } else if (!accounts[name] || !verifyPassword(password, accounts[name])) {
+        response.writeHead(401, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ error: "名字或密碼錯誤" }));
+        return;
+      }
+
+      const token = randomBytes(24).toString("hex");
+      sessions.set(token, { name, expires: Date.now() + 24 * 60 * 60 * 1000 });
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ token, name }));
+    }).catch(() => {
+      response.writeHead(400, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ error: "無效的登入資料" }));
+    });
+    return;
+  }
+
+  const pathname = url.pathname === "/" ? "/index.html" : url.pathname;
+  const filePath = path.join(publicDir, path.normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, ""));
+
+  fs.readFile(filePath, (error, data) => {
+    if (error) {
+      response.writeHead(404);
+      response.end("Not found");
+      return;
+    }
+    const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+    response.setHeader("Content-Type", types[path.extname(filePath)] || "application/octet-stream");
+    response.end(data);
+  });
+});
+
+const wss = new WebSocket.Server({ server });
+const world = { clients: new Map(), sockets: new Set() };
+
+function broadcast(message, except) {
+  for (const client of world.sockets) {
+    if (client.readyState === WebSocket.OPEN && client !== except) {
+      client.send(JSON.stringify(message));
+    }
+  }
+}
+
+wss.on("connection", (socket) => {
+  const id = randomUUID();
+  let player = null;
+  let authenticatedName = null;
+
+  socket.on("message", (raw) => {
+    let message;
+    try {
+      message = JSON.parse(raw.toString());
+    } catch {
+      return;
+    }
+
+    if (message.type === "join") {
+      const session = sessions.get(message.token);
+      if (!session || session.expires < Date.now()) {
+        socket.send(JSON.stringify({ type: "authError", error: "登入已過期，請重新登入" }));
+        return;
+      }
+      authenticatedName = session.name;
+      const palette = ["#4d78a8", "#a84f32", "#d4a72c", "#5f8a52", "#7a5b83", "#b86b45"];
+      player = {
+        id,
+        name: authenticatedName,
+        x: 400 + Math.random() * 200,
+        y: 240 + Math.random() * 120,
+        color: palette[Math.floor(Math.random() * palette.length)],
+      };
+      world.clients.set(id, player);
+      world.sockets.add(socket);
+
+      socket.send(JSON.stringify({ type: "joined", id, players: [...world.clients.values()] }));
+      broadcast({ type: "playerJoined", player }, socket);
+      return;
+    }
+
+    if (message.type === "move" && player) {
+      player.x = Math.max(60, Math.min(940, Number(message.x)));
+      player.y = Math.max(210, Math.min(635, Number(message.y)));
+      if (!Number.isFinite(player.x) || !Number.isFinite(player.y)) return;
+      broadcast({ type: "playerMoved", id, x: player.x, y: player.y });
+    }
+  });
+
+  socket.on("close", () => {
+    if (!player) return;
+    world.clients.delete(id);
+    world.sockets.delete(socket);
+    broadcast({ type: "playerLeft", id });
+  });
+});
+
+const port = Number(process.env.PORT) || 3000;
+server.listen(port, "0.0.0.0", () => {
+  console.log(`Online move game running at http://localhost:${port}`);
+});

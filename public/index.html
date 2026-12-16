@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>西部小鎮</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>西部小鎮</h1>
+          <p id="status">連線中...</p>
+        </div>
+        <div class="controls"></div>
+      </header>
+      <canvas id="game" width="1000" height="625" aria-label="多人遊戲場景"></canvas>
+      <div class="help">使用方向鍵或 WASD 探索西部小鎮；鏡頭會跟著你移動，所有玩家都在同一個世界。</div>
+    </main>
+    <div id="loginOverlay" class="overlay">
+      <section class="login-card" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+        <h2 id="loginTitle">歡迎來到西部小鎮</h2>
+        <p>註冊一組名字與密碼，下次直接登入。</p>
+        <div class="auth-tabs">
+          <button id="registerTab" class="tab active" type="button">註冊</button>
+          <button id="loginTab" class="tab" type="button">登入</button>
+        </div>
+        <form id="authForm">
+          <label>
+            玩家名字
+            <input id="authName" maxlength="16" autocomplete="username" required />
+          </label>
+          <label>
+            密碼
+            <input id="authPassword" type="password" minlength="6" maxlength="72" autocomplete="current-password" required />
+          </label>
+          <p id="authError" class="auth-error"></p>
+          <button id="authSubmit" type="submit">註冊並開始</button>
+        </form>
+      </section>
+    </div>
+    <script src="/app.js"></script>
+  </body>
+</html>

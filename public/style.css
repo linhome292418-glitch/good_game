@@ -60,6 +60,7 @@ button {
 }
 
 canvas {
+  display: block;
   width: 100%;
   height: auto;
   border: 4px solid #5a3925;
@@ -67,6 +68,10 @@ canvas {
   background: #d4ad72;
   box-shadow: 0 20px 50px #160b0666;
 }
+
+.game-board { position: relative; }
+
+.touch-controls { display: none; }
 
 .help { color: #dec49a; font-size: 13px; margin-top: 8px; }
 
@@ -108,4 +113,46 @@ canvas {
   .controls { width: 100%; }
   input { flex: 1; width: auto; }
   #room { width: auto; }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .touch-controls {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    display: grid;
+    grid-template-columns: repeat(3, 42px);
+    grid-template-rows: repeat(3, 42px);
+    gap: 3px;
+    padding: 5px;
+    border: 1px solid #d6b77c;
+    border-radius: 12px;
+    background: rgba(53, 34, 22, 0.72);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .touch-controls button {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid #e3c88e;
+    border-radius: 9px;
+    background: #75472c;
+    color: #fff0c8;
+    font-size: 18px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .touch-controls button:active {
+    background: #bd6840;
+  }
+
+  .touch-controls [data-key="ArrowUp"] { grid-column: 2; grid-row: 1; }
+  .touch-controls [data-key="ArrowLeft"] { grid-column: 1; grid-row: 2; }
+  .touch-controls [data-key="ArrowRight"] { grid-column: 3; grid-row: 2; }
+  .touch-controls [data-key="ArrowDown"] { grid-column: 2; grid-row: 3; }
 }

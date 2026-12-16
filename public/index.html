@@ -15,7 +15,15 @@
         </div>
         <div class="controls"></div>
       </header>
-      <canvas id="game" width="1000" height="625" aria-label="多人遊戲場景"></canvas>
+      <div class="game-board">
+        <canvas id="game" width="1000" height="625" aria-label="多人遊戲場景"></canvas>
+        <div class="touch-controls" role="group" aria-label="觸控移動方向">
+          <button type="button" data-key="ArrowUp" aria-label="向上移動">▲</button>
+          <button type="button" data-key="ArrowLeft" aria-label="向左移動">◀</button>
+          <button type="button" data-key="ArrowRight" aria-label="向右移動">▶</button>
+          <button type="button" data-key="ArrowDown" aria-label="向下移動">▼</button>
+        </div>
+      </div>
       <div class="help">使用方向鍵或 WASD 探索西部小鎮；鏡頭會跟著你移動，所有玩家都在同一個世界。</div>
     </main>
     <div id="loginOverlay" class="overlay">

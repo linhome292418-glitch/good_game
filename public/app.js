@@ -22,6 +22,7 @@ let lastMoveSentTime = 0;
 const MOVE_SPEED = 620;
 const NETWORK_SEND_INTERVAL = 20;
 const REMOTE_RENDER_DELAY = 100;
+const movementKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"]);
 const WORLD_WIDTH = 1000;
 const WORLD_HEIGHT = 680;
 const CAMERA_ZOOM = 1;
@@ -114,18 +115,31 @@ function join() {
   }));
 }
 
-for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"]) {
-  window.addEventListener("keydown", (event) => {
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
-      event.preventDefault();
-    }
-    if (event.key.length === 1) keys.add(event.key.toLowerCase());
-    else keys.add(event.key);
+window.addEventListener("keydown", (event) => {
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  if (!movementKeys.has(key)) return;
+  if (key.startsWith("Arrow")) event.preventDefault();
+  keys.add(key);
+});
+
+window.addEventListener("keyup", (event) => {
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  keys.delete(key);
+});
+
+window.addEventListener("blur", () => keys.clear());
+
+for (const button of document.querySelectorAll(".touch-controls [data-key]")) {
+  const key = button.dataset.key;
+  const release = () => keys.delete(key);
+  button.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    keys.add(key);
+    button.setPointerCapture(event.pointerId);
   });
-  window.addEventListener("keyup", (event) => {
-    if (event.key.length === 1) keys.delete(event.key.toLowerCase());
-    else keys.delete(event.key);
-  });
+  button.addEventListener("pointerup", release);
+  button.addEventListener("pointercancel", release);
+  button.addEventListener("lostpointercapture", release);
 }
 
 function tick(now) {

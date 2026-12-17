@@ -38,9 +38,10 @@ const SHOT_SPEED = 900;
 const SHOT_LIFETIME = 700;
 const MAX_HEALTH = 60;
 const movementKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"]);
-const WORLD_WIDTH = 1000;
+const WORLD_WIDTH = 1200;
 const WORLD_HEIGHT = 680;
 const CAMERA_ZOOM = 1.5;
+const PLAZA_CENTER_X = WORLD_WIDTH / 2;
 const TOWN_LAYOUT_SCALE = 0.4;
 const cacti = [];
 for (let x = 20; x < WORLD_WIDTH; x += 74) {
@@ -537,16 +538,16 @@ function draw() {
 
   ctx.fillStyle = "#c49a5d";
   ctx.fillRect(0, 270, WORLD_WIDTH, 40);
-  ctx.fillRect(472, 0, 56, WORLD_HEIGHT);
+  ctx.fillRect(PLAZA_CENTER_X - 28, 0, 56, WORLD_HEIGHT);
   ctx.fillStyle = "#ead19a";
   ctx.fillRect(0, 277, WORLD_WIDTH, 26);
-  ctx.fillRect(487, 0, 26, WORLD_HEIGHT);
+  ctx.fillRect(PLAZA_CENTER_X - 13, 0, 26, WORLD_HEIGHT);
   ctx.fillStyle = "rgba(109, 73, 43, 0.22)";
   for (let x = Math.floor(cameraX / 60) * 60; x < cameraX + viewWidth; x += 60) {
     ctx.fillRect(x, 288, 30, 4);
   }
   for (let y = Math.floor(cameraY / 60) * 60; y < cameraY + viewHeight; y += 60) {
-    ctx.fillRect(498, y, 3, 30);
+    ctx.fillRect(PLAZA_CENTER_X - 2, y, 3, 30);
   }
 
   drawTownBuilding(425, 375, 150, 120, "SALOON", {
@@ -578,25 +579,25 @@ function draw() {
   ctx.save();
   ctx.fillStyle = "#765238";
   ctx.beginPath();
-  ctx.arc(500, 395, 118, 0, Math.PI * 2);
+  ctx.arc(PLAZA_CENTER_X, 395, 118, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#c5a77a";
   ctx.beginPath();
-  ctx.arc(500, 395, 110, 0, Math.PI * 2);
+  ctx.arc(PLAZA_CENTER_X, 395, 110, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = "#ead19a";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(500, 395, 106, 0, Math.PI * 2);
+  ctx.arc(PLAZA_CENTER_X, 395, 106, 0, Math.PI * 2);
   ctx.stroke();
   ctx.save();
   ctx.beginPath();
-  ctx.arc(500, 395, 104, 0, Math.PI * 2);
+  ctx.arc(PLAZA_CENTER_X, 395, 104, 0, Math.PI * 2);
   ctx.clip();
   const pavingColors = ["#c5a77a", "#c9ad84", "#bea078"];
   for (let row = 0, y = 290; y < 510; row += 1, y += 18) {
     const offset = row % 2 === 0 ? 0 : 16;
-    for (let column = -1, x = 390 + offset; x < 620; column += 1, x += 32) {
+    for (let column = -1, x = PLAZA_CENTER_X - 110 + offset; x < PLAZA_CENTER_X + 120; column += 1, x += 32) {
       ctx.fillStyle = pavingColors[(row + column * 2 + pavingColors.length * 4) % pavingColors.length];
       ctx.fillRect(x, y, 31, 17);
     }
@@ -605,13 +606,13 @@ function draw() {
   ctx.lineWidth = 1;
   for (let y = 290; y < 510; y += 18) {
     ctx.beginPath();
-    ctx.moveTo(380, y);
-    ctx.lineTo(620, y);
+    ctx.moveTo(PLAZA_CENTER_X - 120, y);
+    ctx.lineTo(PLAZA_CENTER_X + 120, y);
     ctx.stroke();
   }
   for (let row = 0, y = 290; y < 510; row += 1, y += 18) {
     const offset = row % 2 === 0 ? 0 : 16;
-    for (let x = 390 + offset; x < 620; x += 32) {
+    for (let x = PLAZA_CENTER_X - 110 + offset; x < PLAZA_CENTER_X + 120; x += 32) {
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x, y + 18);
@@ -623,13 +624,13 @@ function draw() {
   ctx.fillStyle = "#72563a";
   ctx.font = "bold 13px Georgia";
   ctx.textAlign = "center";
-  ctx.fillText("CENTRAL PLAZA", 500, 317);
+  ctx.fillText("CENTRAL PLAZA", PLAZA_CENTER_X, 317);
 
   for (const fence of [
-    { x: 438, y: 337 },
-    { x: 542, y: 337 },
-    { x: 438, y: 453 },
-    { x: 542, y: 453 },
+    { x: PLAZA_CENTER_X - 62, y: 337 },
+    { x: PLAZA_CENTER_X + 42, y: 337 },
+    { x: PLAZA_CENTER_X - 62, y: 453 },
+    { x: PLAZA_CENTER_X + 42, y: 453 },
   ]) {
     ctx.fillStyle = "rgba(76, 51, 31, 0.2)";
     ctx.beginPath();
@@ -651,66 +652,66 @@ function draw() {
 
   ctx.fillStyle = "rgba(76, 51, 31, 0.25)";
   ctx.beginPath();
-  ctx.ellipse(425, 415, 25, 8, 0, 0, Math.PI * 2);
+  ctx.ellipse(PLAZA_CENTER_X - 75, 415, 25, 8, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#543923";
   ctx.beginPath();
-  ctx.ellipse(425, 394, 24, 17, -0.12, 0, Math.PI * 2);
+  ctx.ellipse(PLAZA_CENTER_X - 75, 394, 24, 17, -0.12, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#a87445";
   ctx.beginPath();
-  ctx.ellipse(425, 394, 19, 12, -0.12, 0, Math.PI * 2);
+  ctx.ellipse(PLAZA_CENTER_X - 75, 394, 19, 12, -0.12, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = "#68462d";
   ctx.lineWidth = 2;
   for (let index = 0; index < 8; index += 1) {
     const angle = index * Math.PI / 4;
     ctx.beginPath();
-    ctx.moveTo(425, 394);
-    ctx.lineTo(425 + Math.cos(angle) * 17, 394 + Math.sin(angle) * 10);
+    ctx.moveTo(PLAZA_CENTER_X - 75, 394);
+    ctx.lineTo(PLAZA_CENTER_X - 75 + Math.cos(angle) * 17, 394 + Math.sin(angle) * 10);
     ctx.stroke();
   }
   ctx.fillStyle = "#583b28";
   ctx.beginPath();
-  ctx.ellipse(425, 394, 5, 4, 0, 0, Math.PI * 2);
+  ctx.ellipse(PLAZA_CENTER_X - 75, 394, 5, 4, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = "rgba(76, 51, 31, 0.25)";
   ctx.beginPath();
-  ctx.ellipse(575, 416, 19, 7, 0, 0, Math.PI * 2);
+  ctx.ellipse(PLAZA_CENTER_X + 75, 416, 19, 7, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#8b5a36";
   ctx.strokeStyle = "#493020";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(561, 382);
-  ctx.lineTo(589, 382);
-  ctx.lineTo(586, 409);
-  ctx.quadraticCurveTo(575, 416, 564, 409);
+  ctx.moveTo(PLAZA_CENTER_X + 61, 382);
+  ctx.lineTo(PLAZA_CENTER_X + 89, 382);
+  ctx.lineTo(PLAZA_CENTER_X + 86, 409);
+  ctx.quadraticCurveTo(PLAZA_CENTER_X + 75, 416, PLAZA_CENTER_X + 64, 409);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
   ctx.strokeStyle = "#d1a16a";
   ctx.lineWidth = 2;
-  for (const x of [568, 576, 584]) {
+  for (const offset of [68, 76, 84]) {
     ctx.beginPath();
-    ctx.moveTo(x, 385);
-    ctx.lineTo(x, 410 - Math.abs(575 - x) * 0.4);
+    ctx.moveTo(PLAZA_CENTER_X + offset, 385);
+    ctx.lineTo(PLAZA_CENTER_X + offset, 410 - Math.abs(75 - offset) * 0.4);
     ctx.stroke();
   }
   ctx.strokeStyle = "#5e432d";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(562, 390);
-  ctx.quadraticCurveTo(575, 395, 588, 390);
+  ctx.moveTo(PLAZA_CENTER_X + 62, 390);
+  ctx.quadraticCurveTo(PLAZA_CENTER_X + 75, 395, PLAZA_CENTER_X + 88, 390);
   ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(563, 402);
-  ctx.quadraticCurveTo(575, 407, 587, 402);
+  ctx.moveTo(PLAZA_CENTER_X + 63, 402);
+  ctx.quadraticCurveTo(PLAZA_CENTER_X + 75, 407, PLAZA_CENTER_X + 87, 402);
   ctx.stroke();
   ctx.fillStyle = "#d1b58a";
   ctx.beginPath();
-  ctx.ellipse(575, 382, 14, 5, 0, 0, Math.PI * 2);
+  ctx.ellipse(PLAZA_CENTER_X + 75, 382, 14, 5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.restore();

@@ -105,6 +105,7 @@ const world = { clients: new Map(), sockets: new Set() };
 const chatHistory = [];
 const CHAT_HISTORY_LIMIT = 50;
 const MAX_HEALTH = 60;
+const WORLD_WIDTH = 1200;
 const SHOT_DAMAGE = 20;
 const SHOT_RANGE = 600;
 const SHOT_COOLDOWN_MS = 250;
@@ -187,7 +188,7 @@ wss.on("connection", (socket) => {
       const x = Number(message.x);
       const y = Number(message.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      player.x = Math.max(60, Math.min(940, x));
+      player.x = Math.max(60, Math.min(WORLD_WIDTH - 60, x));
       player.y = Math.max(210, Math.min(635, y));
 
       const facingX = Number(message.facing?.x);
@@ -261,7 +262,7 @@ wss.on("connection", (socket) => {
       const respawnAt = target.deadUntil;
       setTimeout(() => {
         if (world.clients.get(target.id) !== target || target.deadUntil !== respawnAt) return;
-        target.x = 100 + Math.random() * 800;
+        target.x = 100 + Math.random() * (WORLD_WIDTH - 200);
         target.y = 230 + Math.random() * 380;
         target.facing = { x: 0, y: 1 };
         target.health = MAX_HEALTH;

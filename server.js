@@ -105,7 +105,7 @@ const world = { clients: new Map(), sockets: new Set() };
 const chatHistory = [];
 const CHAT_HISTORY_LIMIT = 50;
 const MAX_HEALTH = 60;
-const WORLD_WIDTH = 1200;
+const WORLD_WIDTH = 1800;
 const SHOT_DAMAGE = 20;
 const SHOT_RANGE = 600;
 const SHOT_COOLDOWN_MS = 250;
@@ -149,7 +149,7 @@ wss.on("connection", (socket) => {
       player = {
         id,
         name: authenticatedName,
-        x: 400 + Math.random() * 200,
+        x: WORLD_WIDTH / 2 - 100 + Math.random() * 200,
         y: 240 + Math.random() * 120,
         facing: { x: 0, y: 1 },
         health: MAX_HEALTH,

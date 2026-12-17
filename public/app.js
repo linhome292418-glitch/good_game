@@ -38,11 +38,12 @@ const SHOT_SPEED = 900;
 const SHOT_LIFETIME = 700;
 const MAX_HEALTH = 60;
 const movementKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"]);
-const WORLD_WIDTH = 1200;
+const WORLD_WIDTH = 1800;
 const WORLD_HEIGHT = 680;
 const CAMERA_ZOOM = 1.5;
 const PLAZA_CENTER_X = WORLD_WIDTH / 2;
 const TOWN_LAYOUT_SCALE = 0.4;
+const TOWN_LAYOUT_OFFSET_X = (WORLD_WIDTH - 1200) / 2;
 const cacti = [];
 for (let x = 20; x < WORLD_WIDTH; x += 74) {
   cacti.push({ x, y: WORLD_HEIGHT - 8 - (x % 19) });
@@ -479,7 +480,7 @@ function drawBuilding(x, y, width, height, label, style) {
 
 function drawTownBuilding(x, y, width, height, label, style) {
   drawBuilding(
-    x * TOWN_LAYOUT_SCALE,
+    x * TOWN_LAYOUT_SCALE + TOWN_LAYOUT_OFFSET_X,
     y * TOWN_LAYOUT_SCALE,
     width,
     height,

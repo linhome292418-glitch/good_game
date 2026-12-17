@@ -536,80 +536,70 @@ function draw() {
   }
 
   ctx.fillStyle = "#c49a5d";
-  ctx.fillRect(0, 110, WORLD_WIDTH, 90);
-  ctx.fillRect(480, 200, 50, WORLD_HEIGHT - 200);
+  ctx.fillRect(0, 270, WORLD_WIDTH, 40);
+  ctx.fillRect(472, 0, 56, WORLD_HEIGHT);
   ctx.fillStyle = "#ead19a";
-  ctx.fillRect(0, 132, WORLD_WIDTH, 46);
-  ctx.fillRect(495, 200, 20, WORLD_HEIGHT - 200);
+  ctx.fillRect(0, 277, WORLD_WIDTH, 26);
+  ctx.fillRect(487, 0, 26, WORLD_HEIGHT);
   ctx.fillStyle = "rgba(109, 73, 43, 0.22)";
   for (let x = Math.floor(cameraX / 60) * 60; x < cameraX + viewWidth; x += 60) {
-    ctx.fillRect(x, 153, 30, 4);
+    ctx.fillRect(x, 288, 30, 4);
   }
   for (let y = Math.floor(cameraY / 60) * 60; y < cameraY + viewHeight; y += 60) {
-    ctx.fillRect(503, y, 3, 30);
+    ctx.fillRect(498, y, 3, 30);
   }
 
-  drawTownBuilding(475, 0, 150, 120, "SALOON", {
+  drawTownBuilding(425, 375, 150, 120, "SALOON", {
     wall: "#a65a3c", roof: "#493021", roofTrim: "#745136", plank: "#75442f",
     sign: "#512c21", trim: "#e0b96f", signText: "#f6e2ae", glass: "#ad9065",
     door: "#54331f", front: "stepped", awning: "#a74932", columns: true, hangingSign: true,
   });
-  drawTownBuilding(875, 0, 150, 120, "GENERAL STORE", {
+  drawTownBuilding(1700, 375, 150, 120, "GENERAL STORE", {
     wall: "#c18b50", roof: "#514131", roofTrim: "#7d613d", plank: "#88613c",
     sign: "#3e5a43", trim: "#e0c17f", signText: "#fff0c8", glass: "#b5c99e",
     door: "#634225", front: "gable", awning: "#648252",
   });
-  drawTownBuilding(1275, 0, 155, 120, "BANK", {
+  drawTownBuilding(300, 1050, 155, 120, "BANK", {
     wall: "#c5b28a", roof: "#665a4b", roofTrim: "#948568", plank: "#968461",
     sign: "#62523a", trim: "#e1cc91", signText: "#fff1ca", glass: "#d2bd86",
     door: "#4c3929", front: "stepped", columns: true,
   });
-  drawTownBuilding(1687, 0, 145, 120, "SHERIFF", {
+  drawTownBuilding(1950, 1050, 145, 120, "SHERIFF", {
     wall: "#aeb8aa", roof: "#475760", roofTrim: "#718188", plank: "#77877e",
     sign: "#394b55", trim: "#e8c775", signText: "#fff0c8", glass: "#c8c69e",
     door: "#394851", front: "gable", bars: true,
   });
-  drawTownBuilding(2062, 0, 165, 120, "HOTEL", {
+  drawTownBuilding(225, 725, 165, 120, "HOTEL", {
     wall: "#8b4e43", roof: "#49302b", roofTrim: "#795044", plank: "#71453b",
     sign: "#53312c", trim: "#e5bd79", signText: "#fff0c8", glass: "#c39a68",
     door: "#503026", front: "curved", awning: "#b86450", columns: true, hangingSign: true,
   });
 
-  drawTownBuilding(160, 750, 120, 100, "STABLES", {
-    wall: "#8d6743", roof: "#563b2b", roofTrim: "#78563a", plank: "#755336",
-    sign: "#503a28", trim: "#d2ad71", signText: "#f2dfb7", glass: "#a68b62",
-    door: "#543a27", front: "gable",
-  });
-  drawTownBuilding(535, 800, 125, 100, "RANCH", {
-    wall: "#b98754", roof: "#69472e", roofTrim: "#8e6844", plank: "#8e6946",
-    sign: "#65452d", trim: "#e4c487", signText: "#fff0c8", glass: "#c2a66f",
-    door: "#5c3c25", front: "curved", columns: true,
-  });
-  drawTownBuilding(1650, 800, 125, 100, "CHAPEL", {
-    wall: "#d0bd96", roof: "#635a4c", roofTrim: "#8b806b", plank: "#a28c68",
-    sign: "#695640", trim: "#eee0bb", signText: "#fff5dc", glass: "#9daea1",
-    door: "#5a493a", front: "gable",
-  });
-  drawTownBuilding(2012, 750, 145, 100, "TRADING POST", {
-    wall: "#9a6849", roof: "#4a3b32", roofTrim: "#7e6043", plank: "#80593c",
-    sign: "#3d5a50", trim: "#dfbd79", signText: "#fff0c8", glass: "#b9b48a",
-    door: "#563c29", front: "stepped", awning: "#58786a",
-  });
-
   ctx.fillStyle = "#765238";
-  ctx.beginPath();
-  ctx.ellipse(560, 475, 22, 10, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#9c744b";
-  ctx.fillRect(543, 456, 34, 28);
-  ctx.strokeStyle = "#4d3827";
-  ctx.lineWidth = 5;
-  ctx.strokeRect(543, 456, 34, 28);
-  ctx.beginPath();
-  ctx.moveTo(537, 456);
-  ctx.lineTo(560, 440);
-  ctx.lineTo(583, 456);
-  ctx.stroke();
+  ctx.fillRect(324, 286, 352, 218);
+  ctx.fillStyle = "#c5a77a";
+  ctx.fillRect(332, 294, 336, 202);
+  ctx.strokeStyle = "#ead19a";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(340, 302, 320, 186);
+  ctx.strokeStyle = "rgba(91, 63, 39, 0.32)";
+  ctx.lineWidth = 1;
+  for (let x = 372; x < 660; x += 32) {
+    ctx.beginPath();
+    ctx.moveTo(x, 304);
+    ctx.lineTo(x, 486);
+    ctx.stroke();
+  }
+  for (let y = 326; y < 488; y += 24) {
+    ctx.beginPath();
+    ctx.moveTo(342, y);
+    ctx.lineTo(658, y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#72563a";
+  ctx.font = "bold 13px Georgia";
+  ctx.textAlign = "center";
+  ctx.fillText("CENTRAL PLAZA", 500, 324);
 
   for (const cactus of cacti) {
     if (

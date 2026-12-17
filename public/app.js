@@ -575,31 +575,121 @@ function draw() {
     door: "#503026", front: "curved", awning: "#b86450", columns: true, hangingSign: true,
   });
 
+  ctx.save();
   ctx.fillStyle = "#765238";
-  ctx.fillRect(324, 286, 352, 218);
+  ctx.beginPath();
+  ctx.arc(500, 395, 118, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = "#c5a77a";
-  ctx.fillRect(332, 294, 336, 202);
+  ctx.beginPath();
+  ctx.arc(500, 395, 110, 0, Math.PI * 2);
+  ctx.fill();
   ctx.strokeStyle = "#ead19a";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(340, 302, 320, 186);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(500, 395, 102, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.strokeStyle = "rgba(91, 63, 39, 0.32)";
   ctx.lineWidth = 1;
-  for (let x = 372; x < 660; x += 32) {
+  ctx.beginPath();
+  ctx.arc(500, 395, 78, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let index = 0; index < 12; index += 1) {
+    const angle = index * Math.PI / 6;
     ctx.beginPath();
-    ctx.moveTo(x, 304);
-    ctx.lineTo(x, 486);
-    ctx.stroke();
-  }
-  for (let y = 326; y < 488; y += 24) {
-    ctx.beginPath();
-    ctx.moveTo(342, y);
-    ctx.lineTo(658, y);
+    ctx.moveTo(500 + Math.cos(angle) * 80, 395 + Math.sin(angle) * 80);
+    ctx.lineTo(500 + Math.cos(angle) * 108, 395 + Math.sin(angle) * 108);
     ctx.stroke();
   }
   ctx.fillStyle = "#72563a";
   ctx.font = "bold 13px Georgia";
   ctx.textAlign = "center";
-  ctx.fillText("CENTRAL PLAZA", 500, 324);
+  ctx.fillText("CENTRAL PLAZA", 500, 315);
+
+  ctx.fillStyle = "rgba(76, 51, 31, 0.28)";
+  ctx.beginPath();
+  ctx.ellipse(500, 448, 48, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#68452d";
+  ctx.fillRect(461, 348, 8, 41);
+  ctx.fillRect(531, 348, 8, 41);
+  ctx.fillStyle = "#9a6a3e";
+  ctx.fillRect(457, 347, 86, 7);
+  ctx.strokeStyle = "#493020";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(457, 347, 86, 7);
+
+  ctx.fillStyle = "#75452e";
+  ctx.strokeStyle = "#493020";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(448, 350);
+  ctx.lineTo(500, 324);
+  ctx.lineTo(552, 350);
+  ctx.lineTo(545, 361);
+  ctx.lineTo(500, 340);
+  ctx.lineTo(455, 361);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = "#bc8250";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(458, 351);
+  ctx.lineTo(500, 331);
+  ctx.lineTo(542, 351);
+  ctx.stroke();
+
+  ctx.fillStyle = "#8b5a36";
+  ctx.strokeStyle = "#493020";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(464, 383);
+  ctx.lineTo(536, 383);
+  ctx.lineTo(532, 425);
+  ctx.quadraticCurveTo(500, 444, 468, 425);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = "#c18a52";
+  ctx.lineWidth = 2;
+  for (const x of [477, 489, 511, 523]) {
+    ctx.beginPath();
+    ctx.moveTo(x, 388);
+    ctx.lineTo(x, 430 - Math.abs(500 - x) * 0.25);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#5e432d";
+  ctx.lineWidth = 4;
+  for (const y of [399, 418]) {
+    ctx.beginPath();
+    ctx.moveTo(466, y);
+    ctx.quadraticCurveTo(500, y + 9, 534, y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#d1b58a";
+  ctx.strokeStyle = "#493020";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(500, 384, 38, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#52757a";
+  ctx.beginPath();
+  ctx.ellipse(500, 385, 27, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#d8c39b";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(500, 355);
+  ctx.lineTo(500, 379);
+  ctx.stroke();
+  ctx.fillStyle = "#bd8750";
+  ctx.fillRect(493, 369, 14, 11);
+  ctx.strokeStyle = "#5b3b26";
+  ctx.strokeRect(493, 369, 14, 11);
+  ctx.restore();
 
   for (const cactus of cacti) {
     if (

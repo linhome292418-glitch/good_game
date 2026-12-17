@@ -587,108 +587,132 @@ function draw() {
   ctx.strokeStyle = "#ead19a";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(500, 395, 102, 0, Math.PI * 2);
+  ctx.arc(500, 395, 106, 0, Math.PI * 2);
   ctx.stroke();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(500, 395, 104, 0, Math.PI * 2);
+  ctx.clip();
+  const pavingColors = ["#c5a77a", "#c9ad84", "#bea078"];
+  for (let row = 0, y = 290; y < 510; row += 1, y += 18) {
+    const offset = row % 2 === 0 ? 0 : 16;
+    for (let column = -1, x = 390 + offset; x < 620; column += 1, x += 32) {
+      ctx.fillStyle = pavingColors[(row + column * 2 + pavingColors.length * 4) % pavingColors.length];
+      ctx.fillRect(x, y, 31, 17);
+    }
+  }
   ctx.strokeStyle = "rgba(91, 63, 39, 0.32)";
   ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(500, 395, 78, 0, Math.PI * 2);
-  ctx.stroke();
-  for (let index = 0; index < 12; index += 1) {
-    const angle = index * Math.PI / 6;
+  for (let y = 290; y < 510; y += 18) {
     ctx.beginPath();
-    ctx.moveTo(500 + Math.cos(angle) * 80, 395 + Math.sin(angle) * 80);
-    ctx.lineTo(500 + Math.cos(angle) * 108, 395 + Math.sin(angle) * 108);
+    ctx.moveTo(380, y);
+    ctx.lineTo(620, y);
     ctx.stroke();
   }
+  for (let row = 0, y = 290; y < 510; row += 1, y += 18) {
+    const offset = row % 2 === 0 ? 0 : 16;
+    for (let x = 390 + offset; x < 620; x += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x, y + 18);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
   ctx.fillStyle = "#72563a";
   ctx.font = "bold 13px Georgia";
   ctx.textAlign = "center";
-  ctx.fillText("CENTRAL PLAZA", 500, 315);
+  ctx.fillText("CENTRAL PLAZA", 500, 317);
 
-  ctx.fillStyle = "rgba(76, 51, 31, 0.28)";
+  for (const fence of [
+    { x: 438, y: 337 },
+    { x: 542, y: 337 },
+    { x: 438, y: 453 },
+    { x: 542, y: 453 },
+  ]) {
+    ctx.fillStyle = "rgba(76, 51, 31, 0.2)";
+    ctx.beginPath();
+    ctx.ellipse(fence.x + 18, fence.y + 13, 23, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#7b5233";
+    ctx.fillRect(fence.x, fence.y + 2, 36, 4);
+    ctx.fillStyle = "#a87648";
+    ctx.fillRect(fence.x, fence.y - 3, 36, 4);
+    ctx.fillStyle = "#69452d";
+    for (const postX of [fence.x, fence.x + 16, fence.x + 32]) {
+      ctx.fillRect(postX, fence.y - 7, 4, 17);
+    }
+    ctx.strokeStyle = "#4b3324";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(fence.x, fence.y - 3, 36, 4);
+    ctx.strokeRect(fence.x, fence.y + 2, 36, 4);
+  }
+
+  ctx.fillStyle = "rgba(76, 51, 31, 0.25)";
   ctx.beginPath();
-  ctx.ellipse(500, 448, 48, 12, 0, 0, Math.PI * 2);
+  ctx.ellipse(425, 415, 25, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#543923";
+  ctx.beginPath();
+  ctx.ellipse(425, 394, 24, 17, -0.12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#a87445";
+  ctx.beginPath();
+  ctx.ellipse(425, 394, 19, 12, -0.12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#68462d";
+  ctx.lineWidth = 2;
+  for (let index = 0; index < 8; index += 1) {
+    const angle = index * Math.PI / 4;
+    ctx.beginPath();
+    ctx.moveTo(425, 394);
+    ctx.lineTo(425 + Math.cos(angle) * 17, 394 + Math.sin(angle) * 10);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#583b28";
+  ctx.beginPath();
+  ctx.ellipse(425, 394, 5, 4, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = "#68452d";
-  ctx.fillRect(461, 348, 8, 41);
-  ctx.fillRect(531, 348, 8, 41);
-  ctx.fillStyle = "#9a6a3e";
-  ctx.fillRect(457, 347, 86, 7);
-  ctx.strokeStyle = "#493020";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(457, 347, 86, 7);
-
-  ctx.fillStyle = "#75452e";
-  ctx.strokeStyle = "#493020";
-  ctx.lineWidth = 3;
+  ctx.fillStyle = "rgba(76, 51, 31, 0.25)";
   ctx.beginPath();
-  ctx.moveTo(448, 350);
-  ctx.lineTo(500, 324);
-  ctx.lineTo(552, 350);
-  ctx.lineTo(545, 361);
-  ctx.lineTo(500, 340);
-  ctx.lineTo(455, 361);
-  ctx.closePath();
+  ctx.ellipse(575, 416, 19, 7, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.stroke();
-  ctx.strokeStyle = "#bc8250";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(458, 351);
-  ctx.lineTo(500, 331);
-  ctx.lineTo(542, 351);
-  ctx.stroke();
-
   ctx.fillStyle = "#8b5a36";
   ctx.strokeStyle = "#493020";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(464, 383);
-  ctx.lineTo(536, 383);
-  ctx.lineTo(532, 425);
-  ctx.quadraticCurveTo(500, 444, 468, 425);
+  ctx.moveTo(561, 382);
+  ctx.lineTo(589, 382);
+  ctx.lineTo(586, 409);
+  ctx.quadraticCurveTo(575, 416, 564, 409);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  ctx.strokeStyle = "#c18a52";
+  ctx.strokeStyle = "#d1a16a";
   ctx.lineWidth = 2;
-  for (const x of [477, 489, 511, 523]) {
+  for (const x of [568, 576, 584]) {
     ctx.beginPath();
-    ctx.moveTo(x, 388);
-    ctx.lineTo(x, 430 - Math.abs(500 - x) * 0.25);
+    ctx.moveTo(x, 385);
+    ctx.lineTo(x, 410 - Math.abs(575 - x) * 0.4);
     ctx.stroke();
   }
   ctx.strokeStyle = "#5e432d";
-  ctx.lineWidth = 4;
-  for (const y of [399, 418]) {
-    ctx.beginPath();
-    ctx.moveTo(466, y);
-    ctx.quadraticCurveTo(500, y + 9, 534, y);
-    ctx.stroke();
-  }
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(562, 390);
+  ctx.quadraticCurveTo(575, 395, 588, 390);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(563, 402);
+  ctx.quadraticCurveTo(575, 407, 587, 402);
+  ctx.stroke();
   ctx.fillStyle = "#d1b58a";
-  ctx.strokeStyle = "#493020";
-  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.ellipse(500, 384, 38, 12, 0, 0, Math.PI * 2);
+  ctx.ellipse(575, 382, 14, 5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = "#52757a";
-  ctx.beginPath();
-  ctx.ellipse(500, 385, 27, 6, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#d8c39b";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(500, 355);
-  ctx.lineTo(500, 379);
-  ctx.stroke();
-  ctx.fillStyle = "#bd8750";
-  ctx.fillRect(493, 369, 14, 11);
-  ctx.strokeStyle = "#5b3b26";
-  ctx.strokeRect(493, 369, 14, 11);
   ctx.restore();
 
   for (const cactus of cacti) {

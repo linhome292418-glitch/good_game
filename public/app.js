@@ -40,7 +40,7 @@ const MAX_HEALTH = 60;
 const movementKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"]);
 const WORLD_WIDTH = 1000;
 const WORLD_HEIGHT = 680;
-const CAMERA_ZOOM = 1;
+const CAMERA_ZOOM = 1.5;
 const TOWN_LAYOUT_SCALE = 0.4;
 const cacti = [];
 for (let x = 20; x < WORLD_WIDTH; x += 74) {

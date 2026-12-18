@@ -13,6 +13,8 @@ const chatMessages = document.getElementById("chatMessages");
 const chatForm = document.getElementById("chatForm");
 const chatInput = document.getElementById("chatInput");
 const chatSend = document.getElementById("chatSend");
+const equipmentList = document.getElementById("equipmentList");
+const inventoryList = document.getElementById("inventoryList");
 const fireButton = document.getElementById("fireButton");
 const killBoard = document.getElementById("killBoard");
 const killFeed = document.getElementById("killFeed");
@@ -23,6 +25,10 @@ const respawnCountdown = document.getElementById("respawnCountdown");
 
 const players = new Map();
 const npcs = new Map();
+/** @type {{name: string, slot: string}[]} */
+const equipment = [];
+/** @type {{name: string, quantity: number}[]} */
+const inventory = [];
 const keys = new Set();
 const shots = [];
 let socket;
@@ -271,6 +277,35 @@ function appendChatMessage(message) {
   chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
+function renderInfoLists() {
+  equipmentList.replaceChildren();
+  inventoryList.replaceChildren();
+
+  for (const item of equipment) {
+    const row = document.createElement("li");
+    row.textContent = `${item.slot}：${item.name}`;
+    equipmentList.append(row);
+  }
+  for (const item of inventory) {
+    const row = document.createElement("li");
+    row.textContent = `${item.name} × ${item.quantity}`;
+    inventoryList.append(row);
+  }
+  for (const [list, emptyText] of [
+    [equipmentList, "目前沒有裝備資料"],
+    [inventoryList, "目前沒有物品"],
+  ]) {
+    if (list.childElementCount === 0) {
+      const row = document.createElement("li");
+      row.className = "empty-list";
+      row.textContent = emptyText;
+      list.append(row);
+    }
+  }
+}
+
+renderInfoLists();
+
 function join() {
   if (socket?.readyState !== WebSocket.OPEN) return;
   if (!authToken) {
@@ -294,11 +329,16 @@ chatForm.addEventListener("submit", (event) => {
 });
 
 window.addEventListener("keydown", (event) => {
+  if (event.target instanceof HTMLElement &&
+      (event.target.isContentEditable || event.target.matches("input, textarea, select") ||
+       event.target.closest(".info-panel"))) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (!movementKeys.has(key)) return;
   if (key.startsWith("Arrow")) event.preventDefault();
   keys.add(key);
 });
+
+document.querySelector(".info-panel").addEventListener("focusin", () => keys.clear());
 
 window.addEventListener("keyup", (event) => {
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;

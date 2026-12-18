@@ -42,14 +42,25 @@
             <span id="respawnCountdown">3 秒後復活</span>
           </div>
         </div>
-        <section class="chat-panel" aria-label="世界聊天">
-          <h2>世界聊天</h2>
-          <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
-          <form id="chatForm" class="chat-form">
-            <input id="chatInput" type="text" maxlength="200" placeholder="登入後傳送訊息..." aria-label="聊天訊息" disabled />
-            <button id="chatSend" type="submit" disabled>傳送</button>
-          </form>
-        </div>
+        <aside class="info-panel" aria-labelledby="infoPanelTitle" tabindex="0">
+          <h2 id="infoPanelTitle">資訊整合面板</h2>
+          <section class="info-section" aria-labelledby="chatTitle">
+            <h3 id="chatTitle">世界聊天</h3>
+            <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-relevant="additions" tabindex="0"></div>
+            <form id="chatForm" class="chat-form">
+              <input id="chatInput" type="text" maxlength="200" placeholder="登入後傳送訊息..." aria-label="聊天訊息" disabled />
+              <button id="chatSend" type="submit" disabled>傳送</button>
+            </form>
+          </section>
+          <section class="info-section" aria-labelledby="equipmentTitle">
+            <h3 id="equipmentTitle">裝備列表</h3>
+            <ul id="equipmentList" class="item-list"></ul>
+          </section>
+          <section class="info-section" aria-labelledby="inventoryTitle">
+            <h3 id="inventoryTitle">物品欄</h3>
+            <ul id="inventoryList" class="item-list"></ul>
+          </section>
+        </aside>
       </div>
       <div class="help">使用方向鍵或 WASD 移動；滑鼠左鍵或「開火」按鈕射擊。人物會朝最後移動的方向開火。</div>
     </main>

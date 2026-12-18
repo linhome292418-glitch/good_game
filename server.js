@@ -114,6 +114,7 @@ const SHOT_COOLDOWN_MS = 250;
 const RESPAWN_DELAY_MS = 3000;
 const NPC_RESPAWN_DELAY_MS = 5000;
 const NPC_UPDATE_INTERVAL_MS = 100;
+const NPC_NAMES = ["柯比", "波特萊爾", "川普", "勒布朗", "麥克", "小富", "亞瑟", "崔佛"];
 const PLAYER_HITBOXES = [
   { offsetX: 0, offsetY: -17, radius: 11 },
   { offsetX: 0, offsetY: 3, radius: 12 },
@@ -145,7 +146,7 @@ function createNpc(index) {
   const npc = {
     id: `npc-${index + 1}`,
     type: "npc",
-    name: `路人 ${index + 1}`,
+    name: NPC_NAMES[index],
     x: randomBetween(80, WORLD_WIDTH - 80),
     y: randomBetween(220, 625),
     facing: { x: 1, y: 0 },

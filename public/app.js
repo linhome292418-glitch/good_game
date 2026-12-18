@@ -22,6 +22,7 @@ const deathOverlay = document.getElementById("deathOverlay");
 const respawnCountdown = document.getElementById("respawnCountdown");
 
 const players = new Map();
+const npcs = new Map();
 const keys = new Set();
 const shots = [];
 let socket;
@@ -37,6 +38,7 @@ const REMOTE_RENDER_DELAY = 100;
 const SHOT_SPEED = 900;
 const SHOT_LIFETIME = 700;
 const MAX_HEALTH = 60;
+const NPC_MAX_HEALTH = 40;
 const movementKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"]);
 const WORLD_WIDTH = 1800;
 const WORLD_HEIGHT = 680;
@@ -88,6 +90,7 @@ function connect() {
     if (message.type === "joined") {
       selfId = message.id;
       players.clear();
+      npcs.clear();
       for (const player of message.players) {
         player.health ??= MAX_HEALTH;
         player.kills ??= 0;
@@ -97,6 +100,14 @@ function connect() {
           player.snapshots = [{ x: player.x, y: player.y, time: performance.now() - REMOTE_RENDER_DELAY }];
         }
         players.set(player.id, player);
+      }
+      for (const npc of message.npcs || []) {
+        npc.snapshots = [{
+          x: npc.x,
+          y: npc.y,
+          time: performance.now() - REMOTE_RENDER_DELAY,
+        }];
+        npcs.set(npc.id, npc);
       }
       updateHud();
       chatMessages.replaceChildren();
@@ -162,6 +173,36 @@ function connect() {
         fireButton.disabled = false;
       }
       updateHud();
+    } else if (message.type === "npcState") {
+      const time = performance.now();
+      for (const npcState of message.npcs) {
+        const npc = npcs.get(npcState.id);
+        if (!npc) continue;
+        recordPosition(npc, npcState.x, npcState.y, time);
+        npc.facing = npcState.facing;
+        npc.health = npcState.health;
+        npc.deadUntil = npcState.deadUntil;
+      }
+    } else if (message.type === "npcHealth") {
+      const npc = npcs.get(message.id);
+      if (npc) npc.health = message.health;
+    } else if (message.type === "npcDied") {
+      const npc = npcs.get(message.id);
+      if (npc) {
+        npc.health = 0;
+        npc.deadUntil = message.respawnAt;
+      }
+      addKillFeedMessage(`${message.killerName} 擊倒了 ${message.name}`);
+    } else if (message.type === "npcRespawned") {
+      const npc = npcs.get(message.npc.id);
+      if (npc) {
+        Object.assign(npc, message.npc);
+        npc.snapshots = [{
+          x: npc.x,
+          y: npc.y,
+          time: performance.now() - REMOTE_RENDER_DELAY,
+        }];
+      }
     }
   });
 
@@ -324,23 +365,23 @@ function tick(now) {
     const seconds = Math.max(1, Math.ceil((localPlayer.deadUntil - Date.now()) / 1000));
     respawnCountdown.textContent = `${seconds} 秒後復活`;
   }
-  for (const player of players.values()) {
-    if (player.id === selfId || !player.snapshots?.length) continue;
+  for (const character of [...players.values(), ...npcs.values()]) {
+    if (character.id === selfId || !character.snapshots?.length) continue;
 
-    while (player.snapshots.length > 2 && player.snapshots[1].time <= renderTime) {
-      player.snapshots.shift();
+    while (character.snapshots.length > 2 && character.snapshots[1].time <= renderTime) {
+      character.snapshots.shift();
     }
 
-    const [from, to] = player.snapshots;
+    const [from, to] = character.snapshots;
     if (!to || to.time <= from.time || renderTime <= from.time) {
-      player.x = from.x;
-      player.y = from.y;
+      character.x = from.x;
+      character.y = from.y;
       continue;
     }
 
     const progress = Math.min(1, (renderTime - from.time) / (to.time - from.time));
-    player.x = from.x + (to.x - from.x) * progress;
-    player.y = from.y + (to.y - from.y) * progress;
+    character.x = from.x + (to.x - from.x) * progress;
+    character.y = from.y + (to.y - from.y) * progress;
   }
   draw();
   requestAnimationFrame(tick);
@@ -751,10 +792,12 @@ function draw() {
     .filter((player) => player.kills > 0)
     .sort((a, b) => b.kills - a.kills || a.name.localeCompare(b.name))[0];
 
-  for (const player of players.values()) {
+  for (const player of [...players.values(), ...npcs.values()]) {
     const x = player.x;
     const y = player.y;
+    const isNpc = npcs.has(player.id);
     const isDead = player.deadUntil > Date.now();
+    const maxHealth = isNpc ? NPC_MAX_HEALTH : MAX_HEALTH;
     const outline = "#493827";
     const skin = "#d9b18a";
     ctx.save();
@@ -795,26 +838,28 @@ function draw() {
     ctx.lineWidth = 3.5;
     ctx.stroke();
 
-    const facing = player.facing || { x: 0, y: 1 };
-    ctx.save();
-    ctx.translate(x + facing.x * 5, y + facing.y * 1);
-    ctx.rotate(Math.atan2(facing.y, facing.x));
-    ctx.fillStyle = "#443225";
-    ctx.fillRect(-2, -4, 17, 7);
-    ctx.fillStyle = "#24211e";
-    ctx.fillRect(12, -3, 12, 4);
-    ctx.fillStyle = "#745039";
-    ctx.beginPath();
-    ctx.moveTo(2, 2);
-    ctx.lineTo(8, 2);
-    ctx.lineTo(6, 10);
-    ctx.lineTo(1, 8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = "#2f261f";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.restore();
+    if (!isNpc) {
+      const facing = player.facing || { x: 0, y: 1 };
+      ctx.save();
+      ctx.translate(x + facing.x * 5, y + facing.y * 1);
+      ctx.rotate(Math.atan2(facing.y, facing.x));
+      ctx.fillStyle = "#443225";
+      ctx.fillRect(-2, -4, 17, 7);
+      ctx.fillStyle = "#24211e";
+      ctx.fillRect(12, -3, 12, 4);
+      ctx.fillStyle = "#745039";
+      ctx.beginPath();
+      ctx.moveTo(2, 2);
+      ctx.lineTo(8, 2);
+      ctx.lineTo(6, 10);
+      ctx.lineTo(1, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#2f261f";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.beginPath();
     ctx.ellipse(x, y - 17, 9, 12, 0, 0, Math.PI * 2);
@@ -881,8 +926,9 @@ function draw() {
       const barY = y + 34;
       ctx.fillStyle = "rgba(45, 28, 18, 0.85)";
       ctx.fillRect(x - barWidth / 2, barY, barWidth, 4);
-      ctx.fillStyle = player.health <= 20 ? "#bd3d2c" : player.health <= 40 ? "#d29438" : "#80a64b";
-      ctx.fillRect(x - barWidth / 2, barY, barWidth * (player.health / MAX_HEALTH), 4);
+      const healthRatio = player.health / maxHealth;
+      ctx.fillStyle = healthRatio <= 1 / 3 ? "#bd3d2c" : healthRatio <= 2 / 3 ? "#d29438" : "#80a64b";
+      ctx.fillRect(x - barWidth / 2, barY, barWidth * healthRatio, 4);
     }
     ctx.restore();
   }

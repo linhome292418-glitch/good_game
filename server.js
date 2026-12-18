@@ -101,19 +101,83 @@ const server = http.createServer((request, response) => {
 });
 
 const wss = new WebSocket.Server({ server });
-const world = { clients: new Map(), sockets: new Set() };
+const world = { clients: new Map(), npcs: new Map(), sockets: new Set() };
 const chatHistory = [];
 const CHAT_HISTORY_LIMIT = 50;
 const MAX_HEALTH = 60;
+const NPC_HEALTH = 40;
+const NPC_COUNT = 8;
 const WORLD_WIDTH = 1800;
 const SHOT_DAMAGE = 20;
 const SHOT_RANGE = 600;
 const SHOT_COOLDOWN_MS = 250;
 const RESPAWN_DELAY_MS = 3000;
+const NPC_RESPAWN_DELAY_MS = 5000;
+const NPC_UPDATE_INTERVAL_MS = 100;
 const PLAYER_HITBOXES = [
   { offsetX: 0, offsetY: -17, radius: 11 },
   { offsetX: 0, offsetY: 3, radius: 12 },
 ];
+const NPC_HITBOXES = [
+  { offsetX: 0, offsetY: -17, radius: 11 },
+  { offsetX: 0, offsetY: 3, radius: 12 },
+];
+const NPC_COLORS = ["#8b5a36", "#56745a", "#9a7642", "#765476", "#527080", "#a05b43"];
+
+function randomBetween(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+function chooseNpcDirection(npc, now) {
+  if (Math.random() < 0.2) {
+    npc.direction = { x: 0, y: 0 };
+    npc.decisionAt = now + 2000;
+    return;
+  }
+
+  const angle = Math.random() * Math.PI * 2;
+  npc.direction = { x: Math.cos(angle), y: Math.sin(angle) };
+  npc.speed = randomBetween(35, 65);
+  npc.decisionAt = now + randomBetween(1000, 3000);
+}
+
+function createNpc(index) {
+  const npc = {
+    id: `npc-${index + 1}`,
+    type: "npc",
+    name: `路人 ${index + 1}`,
+    x: randomBetween(80, WORLD_WIDTH - 80),
+    y: randomBetween(220, 625),
+    facing: { x: 1, y: 0 },
+    direction: { x: 0, y: 0 },
+    speed: 0,
+    decisionAt: 0,
+    health: NPC_HEALTH,
+    deadUntil: 0,
+    color: NPC_COLORS[index % NPC_COLORS.length],
+  };
+  chooseNpcDirection(npc, Date.now());
+  return npc;
+}
+
+function publicNpcState(npc) {
+  return {
+    id: npc.id,
+    type: npc.type,
+    name: npc.name,
+    x: npc.x,
+    y: npc.y,
+    facing: npc.facing,
+    health: npc.health,
+    deadUntil: npc.deadUntil,
+    color: npc.color,
+  };
+}
+
+for (let index = 0; index < NPC_COUNT; index += 1) {
+  const npc = createNpc(index);
+  world.npcs.set(npc.id, npc);
+}
 
 function broadcast(message, except) {
   for (const client of world.sockets) {
@@ -164,6 +228,7 @@ wss.on("connection", (socket) => {
         type: "joined",
         id,
         players: [...world.clients.values()],
+        npcs: [...world.npcs.values()].map(publicNpcState),
         chatHistory,
       }));
       broadcast({ type: "playerJoined", player }, socket);
@@ -223,10 +288,18 @@ wss.on("connection", (socket) => {
       broadcast(shot);
 
       let target = null;
+      let targetType = null;
       let nearestDistance = SHOT_RANGE;
-      for (const candidate of world.clients.values()) {
-        if (candidate.id === player.id || candidate.health <= 0 || candidate.deadUntil > now) continue;
-        for (const hitbox of PLAYER_HITBOXES) {
+      const candidates = [
+        ...[...world.clients.values()]
+          .filter((candidate) => candidate.id !== player.id)
+          .map((candidate) => ({ candidate, type: "player", hitboxes: PLAYER_HITBOXES })),
+        ...[...world.npcs.values()]
+          .map((candidate) => ({ candidate, type: "npc", hitboxes: NPC_HITBOXES })),
+      ];
+      for (const { candidate, type, hitboxes } of candidates) {
+        if (candidate.health <= 0 || candidate.deadUntil > now) continue;
+        for (const hitbox of hitboxes) {
           const offsetX = candidate.x + hitbox.offsetX - shot.x;
           const offsetY = candidate.y + hitbox.offsetY - shot.y;
           const distance = offsetX * x + offsetY * y;
@@ -234,6 +307,7 @@ wss.on("connection", (socket) => {
           const perpendicularDistance = Math.abs(offsetX * y - offsetY * x);
           if (perpendicularDistance > hitbox.radius) continue;
           target = candidate;
+          targetType = type;
           nearestDistance = distance;
         }
       }
@@ -241,6 +315,33 @@ wss.on("connection", (socket) => {
       if (!target) return;
 
       target.health = Math.max(0, target.health - SHOT_DAMAGE);
+      if (targetType === "npc") {
+        if (target.health > 0) {
+          broadcast({ type: "npcHealth", id: target.id, health: target.health });
+          return;
+        }
+
+        target.deadUntil = now + NPC_RESPAWN_DELAY_MS;
+        broadcast({
+          type: "npcDied",
+          id: target.id,
+          name: target.name,
+          killerName: player.name,
+          respawnAt: target.deadUntil,
+        });
+
+        const respawnAt = target.deadUntil;
+        setTimeout(() => {
+          if (world.npcs.get(target.id) !== target || target.deadUntil !== respawnAt) return;
+          Object.assign(target, createNpc(Number(target.id.slice(4)) - 1), {
+            id: target.id,
+            name: target.name,
+          });
+          broadcast({ type: "npcRespawned", npc: publicNpcState(target) });
+        }, NPC_RESPAWN_DELAY_MS);
+        return;
+      }
+
       if (target.health > 0) {
         broadcast({ type: "playerHealth", id: target.id, health: target.health });
         return;
@@ -279,6 +380,27 @@ wss.on("connection", (socket) => {
     broadcast({ type: "playerLeft", id });
   });
 });
+
+setInterval(() => {
+  const now = Date.now();
+  for (const npc of world.npcs.values()) {
+    if (npc.health <= 0) continue;
+    if (now >= npc.decisionAt) chooseNpcDirection(npc, now);
+    if (npc.direction.x === 0 && npc.direction.y === 0) continue;
+
+    const distance = npc.speed * NPC_UPDATE_INTERVAL_MS / 1000;
+    npc.x = Math.max(60, Math.min(WORLD_WIDTH - 60, npc.x + npc.direction.x * distance));
+    npc.y = Math.max(210, Math.min(635, npc.y + npc.direction.y * distance));
+    if (npc.direction.x !== 0 || npc.direction.y !== 0) npc.facing = npc.direction;
+  }
+
+  if (world.sockets.size > 0) {
+    broadcast({
+      type: "npcState",
+      npcs: [...world.npcs.values()].map(publicNpcState),
+    });
+  }
+}, NPC_UPDATE_INTERVAL_MS);
 
 const port = Number(process.env.PORT) || 3000;
 server.listen(port, "0.0.0.0", () => {

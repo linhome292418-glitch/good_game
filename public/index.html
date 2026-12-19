@@ -25,6 +25,8 @@
             <button type="button" data-key="ArrowDown" aria-label="向下移動">▼</button>
           </div>
           <button id="fireButton" class="fire-button" type="button" aria-label="開火" disabled>開火</button>
+          <button id="teleportButton" class="teleport-button" type="button" hidden>傳送至新地圖</button>
+          <p id="teleportError" class="teleport-error" role="status" hidden></p>
           <div class="game-hud">
             <section class="kill-board" aria-label="擊殺榜">
               <h2>擊殺榜</h2>
@@ -86,6 +88,7 @@
         </form>
       </section>
     </div>
+    <script src="/world.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

@@ -16,6 +16,8 @@ const chatSend = document.getElementById("chatSend");
 const equipmentList = document.getElementById("equipmentList");
 const inventoryList = document.getElementById("inventoryList");
 const fireButton = document.getElementById("fireButton");
+const teleportButton = document.getElementById("teleportButton");
+const teleportError = document.getElementById("teleportError");
 const killBoard = document.getElementById("killBoard");
 const killFeed = document.getElementById("killFeed");
 const healthValue = document.getElementById("healthValue");
@@ -38,6 +40,7 @@ let authMode = "register";
 let connected = false;
 let lastFrameTime = performance.now();
 let lastMoveSentTime = 0;
+let teleportPending = false;
 const MOVE_SPEED = 600;
 const NETWORK_SEND_INTERVAL = 20;
 const REMOTE_RENDER_DELAY = 100;
@@ -46,8 +49,8 @@ const SHOT_LIFETIME = 700;
 const MAX_HEALTH = 60;
 const NPC_MAX_HEALTH = 40;
 const movementKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"]);
-const WORLD_WIDTH = 1800;
-const WORLD_HEIGHT = 680;
+const WORLD_WIDTH = gameWorld.width;
+const WORLD_HEIGHT = gameWorld.height;
 const CAMERA_ZOOM = 1.5;
 const PLAZA_CENTER_X = WORLD_WIDTH / 2;
 const TOWN_LAYOUT_SCALE = 0.4;
@@ -95,6 +98,8 @@ function connect() {
     }
     if (message.type === "joined") {
       selfId = message.id;
+      teleportPending = false;
+      teleportError.hidden = true;
       players.clear();
       npcs.clear();
       for (const player of message.players) {
@@ -144,6 +149,25 @@ function connect() {
       players.delete(message.id);
       updateHud();
       status.textContent = `線上 ${players.size} 人`;
+    } else if (message.type === "playerTeleported") {
+      const player = players.get(message.player.id);
+      if (player) {
+        Object.assign(player, message.player);
+        player.snapshots = [];
+      }
+      if (message.player.id === selfId) {
+        teleportPending = false;
+        teleportError.hidden = true;
+        keys.clear();
+        shots.length = 0;
+        npcs.clear();
+        for (const npc of message.npcs) npcs.set(npc.id, npc);
+      }
+      updateHud();
+    } else if (message.type === "teleportError") {
+      teleportPending = false;
+      teleportError.textContent = message.error;
+      teleportError.hidden = false;
     } else if (message.type === "chatMessage") {
       appendChatMessage(message.message);
     } else if (message.type === "shotFired") {
@@ -214,6 +238,9 @@ function connect() {
 
   socket.addEventListener("close", () => {
     selfId = null;
+    connected = false;
+    teleportPending = false;
+    teleportButton.hidden = true;
     chatInput.disabled = true;
     chatSend.disabled = true;
     fireButton.disabled = true;
@@ -349,7 +376,7 @@ window.addEventListener("blur", () => keys.clear());
 
 function fire() {
   const self = players.get(selfId);
-  if (!selfId || self?.health <= 0 || self?.deadUntil > Date.now() || socket?.readyState !== WebSocket.OPEN) return;
+  if (!selfId || teleportPending || self?.health <= 0 || self?.deadUntil > Date.now() || socket?.readyState !== WebSocket.OPEN) return;
   socket.send(JSON.stringify({ type: "fire" }));
 }
 
@@ -360,6 +387,18 @@ canvas.addEventListener("pointerdown", (event) => {
   }
 });
 fireButton.addEventListener("click", fire);
+
+teleportButton.addEventListener("click", () => {
+  const self = players.get(selfId);
+  if (!self || teleportPending || self.health <= 0 || self.deadUntil > Date.now() ||
+      socket?.readyState !== WebSocket.OPEN) return;
+  keys.clear();
+  teleportPending = true;
+  teleportError.hidden = true;
+  teleportButton.disabled = true;
+  socket.send(JSON.stringify({ type: "move", x: self.x, y: self.y, facing: self.facing }));
+  socket.send(JSON.stringify({ type: "teleport" }));
+});
 
 for (const button of document.querySelectorAll(".touch-controls [data-key]")) {
   const key = button.dataset.key;
@@ -378,7 +417,7 @@ function tick(now) {
   const elapsedSeconds = Math.min((now - lastFrameTime) / 1000, 0.05);
   lastFrameTime = now;
   const self = players.get(selfId);
-  if (self && self.health > 0 && self.deadUntil <= Date.now()) {
+  if (self && !teleportPending && self.health > 0 && self.deadUntil <= Date.now()) {
     let dx = 0;
     let dy = 0;
     if (keys.has("ArrowLeft") || keys.has("a")) dx--;
@@ -390,14 +429,21 @@ function tick(now) {
       const distance = MOVE_SPEED * elapsedSeconds;
       const directionLength = Math.hypot(dx, dy);
       self.facing = { x: dx / directionLength, y: dy / directionLength };
-      self.x = Math.max(60, Math.min(WORLD_WIDTH - 60, self.x + dx * distance * scale));
-      self.y = Math.max(210, Math.min(WORLD_HEIGHT - 45, self.y + dy * distance * scale));
+      self.x = Math.max(gameWorld.minX, Math.min(WORLD_WIDTH - gameWorld.minX, self.x + dx * distance * scale));
+      self.y = Math.max(gameWorld.minY, Math.min(gameWorld.maxY, self.y + dy * distance * scale));
       if (now - lastMoveSentTime >= NETWORK_SEND_INTERVAL) {
         socket.send(JSON.stringify({ type: "move", x: self.x, y: self.y, facing: self.facing }));
         lastMoveSentTime = now;
       }
     }
   }
+
+  const portal = gameWorld.portal;
+  const nearPortal = self && self.x >= portal.minX && self.x <= portal.maxX && self.y >= portal.minY;
+  teleportButton.hidden = !self || self.health <= 0 || self.deadUntil > Date.now() ||
+    (self.mapId !== "blank" && !nearPortal);
+  teleportButton.disabled = teleportPending;
+  teleportButton.textContent = self?.mapId === "blank" ? "返回西部小鎮" : "傳送至新地圖";
 
   const renderTime = now - REMOTE_RENDER_DELAY;
   const localPlayer = players.get(selfId);
@@ -609,6 +655,7 @@ function draw() {
   ctx.fillStyle = "#d7b778";
   ctx.fillRect(cameraX, cameraY, viewWidth, viewHeight);
 
+  if (self?.mapId !== "blank") {
   const firstTextureX = Math.floor(cameraX / 83) * 83;
   const firstTextureY = Math.floor(cameraY / 71) * 71;
   ctx.fillStyle = "rgba(119, 82, 43, 0.14)";
@@ -806,6 +853,7 @@ function draw() {
       drawCactus(cactus.x, cactus.y);
     }
   }
+  }
 
   const renderTime = performance.now();
   for (let index = shots.length - 1; index >= 0; index--) {
@@ -832,7 +880,9 @@ function draw() {
     .filter((player) => player.kills > 0)
     .sort((a, b) => b.kills - a.kills || a.name.localeCompare(b.name))[0];
 
-  for (const player of [...players.values(), ...npcs.values()]) {
+  const visiblePlayers = [...players.values()].filter((player) => player.mapId === self?.mapId);
+  const visibleNpcs = self?.mapId === "blank" ? [] : [...npcs.values()];
+  for (const player of [...visiblePlayers, ...visibleNpcs]) {
     const x = player.x;
     const y = player.y;
     const isNpc = npcs.has(player.id);

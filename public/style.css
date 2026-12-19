@@ -163,6 +163,28 @@ canvas {
 .touch-controls { display: none; }
 .fire-button { display: none; }
 
+.teleport-button {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 12px;
+  border: 1px solid #e3c88e;
+  box-shadow: 0 3px 8px #24150d99;
+  touch-action: manipulation;
+}
+.teleport-button:disabled { opacity: 0.6; cursor: wait; }
+.teleport-error {
+  position: absolute;
+  z-index: 3;
+  top: 48px;
+  left: 12px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: #482b20;
+  color: #ffcebd;
+  font: 13px system-ui, sans-serif;
+}
+
 .game-hud {
   position: absolute;
   inset: 10px 10px 10px auto;

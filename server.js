@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID, randomBytes, scryptSync, timingSafeEqual } = require("node:crypto");
 const WebSocket = require("ws");
+const gameWorld = require("./public/world.js");
 
 const publicDir = path.join(__dirname, "public");
 const accountsFile = path.join(__dirname, "accounts.json");
@@ -107,7 +108,7 @@ const CHAT_HISTORY_LIMIT = 50;
 const MAX_HEALTH = 60;
 const NPC_HEALTH = 40;
 const NPC_COUNT = 8;
-const WORLD_WIDTH = 1800;
+const WORLD_WIDTH = gameWorld.width;
 const SHOT_DAMAGE = 20;
 const SHOT_RANGE = 600;
 const SHOT_COOLDOWN_MS = 250;
@@ -188,8 +189,17 @@ function broadcast(message, except) {
   }
 }
 
+function broadcastToMap(message, mapId) {
+  for (const client of world.sockets) {
+    if (client.readyState === WebSocket.OPEN && world.clients.get(client.playerId)?.mapId === mapId) {
+      client.send(JSON.stringify(message));
+    }
+  }
+}
+
 wss.on("connection", (socket) => {
   const id = randomUUID();
+  socket.playerId = id;
   let player = null;
   let authenticatedName = null;
   let lastChatAt = 0;
@@ -214,6 +224,7 @@ wss.on("connection", (socket) => {
       player = {
         id,
         name: authenticatedName,
+        mapId: "town",
         x: WORLD_WIDTH / 2 - 100 + Math.random() * 200,
         y: 240 + Math.random() * 120,
         facing: { x: 0, y: 1 },
@@ -254,8 +265,8 @@ wss.on("connection", (socket) => {
       const x = Number(message.x);
       const y = Number(message.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      player.x = Math.max(60, Math.min(WORLD_WIDTH - 60, x));
-      player.y = Math.max(210, Math.min(635, y));
+      player.x = Math.max(gameWorld.minX, Math.min(WORLD_WIDTH - gameWorld.minX, x));
+      player.y = Math.max(gameWorld.minY, Math.min(gameWorld.maxY, y));
 
       const facingX = Number(message.facing?.x);
       const facingY = Number(message.facing?.y);
@@ -273,6 +284,34 @@ wss.on("connection", (socket) => {
       return;
     }
 
+    if (message.type === "teleport") {
+      if (!player) {
+        socket.send(JSON.stringify({ type: "teleportError", error: "請先登入遊戲。" }));
+        return;
+      }
+      const portal = gameWorld.portal;
+      const nearPortal = player.x >= portal.minX && player.x <= portal.maxX && player.y >= portal.minY;
+      if (player.health <= 0 || player.deadUntil > Date.now()) {
+        socket.send(JSON.stringify({ type: "teleportError", error: "角色倒下時無法傳送，請等待復活。" }));
+        return;
+      }
+      if (player.mapId === "town" && !nearPortal) {
+        socket.send(JSON.stringify({ type: "teleportError", error: "請靠近小鎮南方中央邊界再傳送。" }));
+        return;
+      }
+
+      player.mapId = player.mapId === "town" ? "blank" : "town";
+      player.x = WORLD_WIDTH / 2;
+      player.y = player.mapId === "blank" ? 340 : 560;
+      player.facing = { x: 0, y: -1 };
+      broadcast({
+        type: "playerTeleported",
+        player,
+        npcs: player.mapId === "town" ? [...world.npcs.values()].map(publicNpcState) : [],
+      });
+      return;
+    }
+
     if (message.type === "fire" && player) {
       const now = Date.now();
       if (player.health <= 0 || player.deadUntil > now || now - lastShotAt < SHOT_COOLDOWN_MS) return;
@@ -286,16 +325,16 @@ wss.on("connection", (socket) => {
         dx: x,
         dy: y,
       };
-      broadcast(shot);
+      broadcastToMap(shot, player.mapId);
 
       let target = null;
       let targetType = null;
       let nearestDistance = SHOT_RANGE;
       const candidates = [
         ...[...world.clients.values()]
-          .filter((candidate) => candidate.id !== player.id)
+          .filter((candidate) => candidate.id !== player.id && candidate.mapId === player.mapId)
           .map((candidate) => ({ candidate, type: "player", hitboxes: PLAYER_HITBOXES })),
-        ...[...world.npcs.values()]
+        ...(player.mapId === "town" ? [...world.npcs.values()] : [])
           .map((candidate) => ({ candidate, type: "npc", hitboxes: NPC_HITBOXES })),
       ];
       for (const { candidate, type, hitboxes } of candidates) {
@@ -396,10 +435,10 @@ setInterval(() => {
   }
 
   if (world.sockets.size > 0) {
-    broadcast({
+    broadcastToMap({
       type: "npcState",
       npcs: [...world.npcs.values()].map(publicNpcState),
-    });
+    }, "town");
   }
 }, NPC_UPDATE_INTERVAL_MS);
 

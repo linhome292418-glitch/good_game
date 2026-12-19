@@ -1,0 +1,121 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const net = require("node:net");
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
+const { setTimeout: delay } = require("node:timers/promises");
+const WebSocket = require("ws");
+
+async function availablePort() {
+  const listener = net.createServer();
+  listener.listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  const port = listener.address().port;
+  await new Promise((resolve) => listener.close(resolve));
+  return port;
+}
+
+async function client(port, name) {
+  const response = await fetch(`http://127.0.0.1:${port}/api/auth`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "register", name, password: "test-password" }),
+  });
+  assert.equal(response.status, 200);
+  const { token } = await response.json();
+  const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+  const messages = [];
+  socket.on("message", (data) => messages.push(JSON.parse(data)));
+  await once(socket, "open");
+  const send = (message) => socket.send(JSON.stringify(message));
+  const next = async (type, predicate = () => true, timeout = 2000) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      const index = messages.findIndex((message) => message.type === type && predicate(message));
+      if (index !== -1) return messages.splice(index, 1)[0];
+      await delay(10);
+    }
+    throw new Error(`Timed out waiting for ${type}`);
+  };
+  send({ type: "join", token });
+  const joined = await next("joined");
+  return { socket, send, next, joined, messages };
+}
+
+test("teleport validates position and life, isolates combat, and returns to town", async (t) => {
+  const root = path.resolve(__dirname, "..");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "western-teleport-"));
+  fs.mkdirSync(path.join(dir, "public"));
+  fs.copyFileSync(path.join(root, "server.js"), path.join(dir, "server.js"));
+  fs.copyFileSync(path.join(root, "public/world.js"), path.join(dir, "public/world.js"));
+  fs.symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"), "dir");
+  const port = await availablePort();
+  const server = spawn(process.execPath, [path.join(dir, "server.js")], {
+    env: { ...process.env, PORT: String(port) },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const sockets = [];
+  t.after(async () => {
+    for (const socket of sockets) socket.terminate();
+    if (server.exitCode === null && server.signalCode === null) {
+      server.kill("SIGTERM");
+      await once(server, "exit");
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await Promise.race([
+    once(server.stdout, "data"),
+    once(server, "exit").then(() => { throw new Error("Test server exited before starting"); }),
+  ]);
+  const a = await client(port, "test_alice");
+  sockets.push(a.socket);
+  const b = await client(port, "test_bob");
+  sockets.push(b.socket);
+  assert.equal(a.joined.players[0].mapId, "town");
+  assert.equal(a.joined.npcs.length, 8);
+
+  a.send({ type: "teleport" });
+  await a.next("teleportError");
+  a.send({ type: "move", x: 900, y: 600, facing: { x: 0, y: 1 } });
+  a.send({ type: "teleport" });
+  const entered = await a.next("playerTeleported", (m) => m.player.id === a.joined.id);
+  assert.equal(entered.player.mapId, "blank");
+  assert.deepEqual(entered.npcs, []);
+  await b.next("playerTeleported", (m) => m.player.id === a.joined.id);
+
+  a.messages.length = 0;
+  b.send({ type: "move", x: 800, y: 340, facing: { x: 1, y: 0 } });
+  b.send({ type: "fire" });
+  await b.next("shotFired");
+  b.send({ type: "chat", text: "hello across maps" });
+  await a.next("chatMessage", (m) => m.message.text === "hello across maps");
+  await delay(200);
+  assert.equal(a.messages.some((m) => m.type === "shotFired" || m.type === "npcState" ||
+    (m.type === "playerHealth" && m.id === a.joined.id)), false);
+
+  b.send({ type: "move", x: 900, y: 600, facing: { x: 0, y: 1 } });
+  b.send({ type: "teleport" });
+  await b.next("playerTeleported", (m) => m.player.id === b.joined.id);
+  b.send({ type: "move", x: 800, y: 340, facing: { x: 1, y: 0 } });
+  await delay(300);
+  for (const health of [40, 20]) {
+    b.send({ type: "fire" });
+    const hit = await a.next("playerHealth", (m) => m.id === a.joined.id);
+    assert.equal(hit.health, health);
+    await delay(260);
+  }
+  b.send({ type: "fire" });
+  await a.next("playerDied", (m) => m.victimId === a.joined.id);
+  a.send({ type: "teleport" });
+  await a.next("teleportError");
+  const respawn = await a.next("playerRespawned", (m) => m.player.id === a.joined.id, 4000);
+  assert.equal(respawn.player.mapId, "blank");
+  a.send({ type: "teleport" });
+  const returned = await a.next("playerTeleported", (m) => m.player.id === a.joined.id);
+  assert.equal(returned.player.mapId, "town");
+  assert.equal(returned.player.health, 60);
+  assert.equal(returned.npcs.length, 8);
+});

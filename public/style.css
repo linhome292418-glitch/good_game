@@ -166,8 +166,8 @@ canvas {
 .teleport-button {
   position: absolute;
   z-index: 3;
-  top: 12px;
-  left: 12px;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
   border: 1px solid #e3c88e;
   box-shadow: 0 3px 8px #24150d99;
   touch-action: manipulation;

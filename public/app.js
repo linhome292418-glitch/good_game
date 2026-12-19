@@ -41,6 +41,7 @@ let connected = false;
 let lastFrameTime = performance.now();
 let lastMoveSentTime = 0;
 let teleportPending = false;
+let wasInPortal = false;
 const MOVE_SPEED = 600;
 const NETWORK_SEND_INTERVAL = 20;
 const REMOTE_RENDER_DELAY = 100;
@@ -51,7 +52,7 @@ const NPC_MAX_HEALTH = 40;
 const movementKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"]);
 const WORLD_WIDTH = gameWorld.width;
 const WORLD_HEIGHT = gameWorld.height;
-const CAMERA_ZOOM = 1.5;
+const CAMERA_ZOOM = gameWorld.cameraZoom;
 const PLAZA_CENTER_X = WORLD_WIDTH / 2;
 const TOWN_LAYOUT_SCALE = 0.4;
 const TOWN_LAYOUT_OFFSET_X = (WORLD_WIDTH - 1200) / 2;
@@ -99,6 +100,7 @@ function connect() {
     if (message.type === "joined") {
       selfId = message.id;
       teleportPending = false;
+      wasInPortal = false;
       teleportError.hidden = true;
       players.clear();
       npcs.clear();
@@ -157,6 +159,7 @@ function connect() {
       }
       if (message.player.id === selfId) {
         teleportPending = false;
+        wasInPortal = false;
         teleportError.hidden = true;
         keys.clear();
         shots.length = 0;
@@ -388,7 +391,7 @@ canvas.addEventListener("pointerdown", (event) => {
 });
 fireButton.addEventListener("click", fire);
 
-teleportButton.addEventListener("click", () => {
+function requestTeleport(source) {
   const self = players.get(selfId);
   if (!self || teleportPending || self.health <= 0 || self.deadUntil > Date.now() ||
       socket?.readyState !== WebSocket.OPEN) return;
@@ -397,8 +400,10 @@ teleportButton.addEventListener("click", () => {
   teleportError.hidden = true;
   teleportButton.disabled = true;
   socket.send(JSON.stringify({ type: "move", x: self.x, y: self.y, facing: self.facing }));
-  socket.send(JSON.stringify({ type: "teleport" }));
-});
+  socket.send(JSON.stringify({ type: "teleport", source }));
+}
+
+teleportButton.addEventListener("click", () => requestTeleport("button"));
 
 for (const button of document.querySelectorAll(".touch-controls [data-key]")) {
   const key = button.dataset.key;
@@ -440,10 +445,9 @@ function tick(now) {
 
   const portal = gameWorld.portal;
   const nearPortal = self && self.x >= portal.minX && self.x <= portal.maxX && self.y >= portal.minY;
-  teleportButton.hidden = !self || self.health <= 0 || self.deadUntil > Date.now() ||
-    (self.mapId !== "blank" && !nearPortal);
-  teleportButton.disabled = teleportPending;
-  teleportButton.textContent = self?.mapId === "blank" ? "返回西部小鎮" : "傳送至新地圖";
+  const inTownPortal = self?.mapId === "town" && nearPortal;
+  if (inTownPortal && !wasInPortal) requestTeleport("walk");
+  wasInPortal = Boolean(inTownPortal);
 
   const renderTime = now - REMOTE_RENDER_DELAY;
   const localPlayer = players.get(selfId);
@@ -637,14 +641,23 @@ function drawCactus(x, y) {
 
 function draw() {
   const self = players.get(selfId);
-  const viewWidth = canvas.width / CAMERA_ZOOM;
-  const viewHeight = canvas.height / CAMERA_ZOOM;
-  const cameraX = self
-    ? Math.max(0, Math.min(WORLD_WIDTH - viewWidth, self.x - viewWidth / 2))
-    : 0;
-  const cameraY = self
-    ? Math.max(0, Math.min(WORLD_HEIGHT - viewHeight, self.y - viewHeight / 2))
-    : 0;
+  const viewWidth = gameWorld.viewWidth;
+  const viewHeight = gameWorld.viewHeight;
+  const camera = self ? gameWorld.cameraFor(self.x, self.y) : { x: 0, y: 0 };
+  const cameraX = camera.x;
+  const cameraY = camera.y;
+  const portal = self?.mapId === "blank" ? gameWorld.returnPortal : gameWorld.portal;
+  const visible = self && portal.x >= cameraX && portal.x <= cameraX + viewWidth &&
+    portal.y >= cameraY && portal.y <= cameraY + viewHeight;
+  teleportButton.hidden = !visible || self.health <= 0 || self.deadUntil > Date.now();
+  teleportButton.disabled = teleportPending;
+  teleportButton.textContent = self?.mapId === "blank" ? "返回小鎮" : "往南傳送 ↓";
+  if (visible) {
+    const board = canvas.parentElement.getBoundingClientRect();
+    const bounds = canvas.getBoundingClientRect();
+    teleportButton.style.left = `${bounds.left - board.left + canvas.clientLeft + (portal.x - cameraX) / viewWidth * canvas.clientWidth}px`;
+    teleportButton.style.top = `${bounds.top - board.top + canvas.clientTop + (portal.y - cameraY) / viewHeight * canvas.clientHeight}px`;
+  }
 
   ctx.fillStyle = "#d7b778";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -665,19 +678,17 @@ function draw() {
     }
   }
 
-  ctx.fillStyle = "#c49a5d";
-  ctx.fillRect(0, 270, WORLD_WIDTH, 40);
-  ctx.fillRect(PLAZA_CENTER_X - 28, 0, 56, WORLD_HEIGHT);
-  ctx.fillStyle = "#ead19a";
-  ctx.fillRect(0, 277, WORLD_WIDTH, 26);
-  ctx.fillRect(PLAZA_CENTER_X - 13, 0, 26, WORLD_HEIGHT);
-  ctx.fillStyle = "rgba(109, 73, 43, 0.22)";
-  for (let x = Math.floor(cameraX / 60) * 60; x < cameraX + viewWidth; x += 60) {
-    ctx.fillRect(x, 288, 30, 4);
-  }
-  for (let y = Math.floor(cameraY / 60) * 60; y < cameraY + viewHeight; y += 60) {
-    ctx.fillRect(PLAZA_CENTER_X - 2, y, 3, 30);
-  }
+  ctx.fillStyle = "#a97845";
+  ctx.fillRect(0, 235, WORLD_WIDTH, 110);
+  ctx.fillRect(PLAZA_CENTER_X - 56, 0, 112, WORLD_HEIGHT);
+  ctx.fillStyle = "#e3bd7f";
+  ctx.fillRect(0, 242, WORLD_WIDTH, 96);
+  ctx.fillRect(PLAZA_CENTER_X - 49, 0, 98, WORLD_HEIGHT);
+  ctx.fillStyle = "rgba(128, 83, 43, 0.25)";
+  ctx.fillRect(0, 263, WORLD_WIDTH, 3);
+  ctx.fillRect(0, 314, WORLD_WIDTH, 3);
+  ctx.fillRect(PLAZA_CENTER_X - 27, 0, 3, WORLD_HEIGHT);
+  ctx.fillRect(PLAZA_CENTER_X + 24, 0, 3, WORLD_HEIGHT);
 
   drawTownBuilding(425, 375, 150, 120, "SALOON", {
     wall: "#a65a3c", roof: "#493021", roofTrim: "#745136", plank: "#75442f",
@@ -846,6 +857,7 @@ function draw() {
   ctx.restore();
 
   for (const cactus of cacti) {
+    if (cactus.y > WORLD_HEIGHT - 50 && Math.abs(cactus.x - PLAZA_CENTER_X) < 90) continue;
     if (
       cactus.x > cameraX - 40 && cactus.x < cameraX + viewWidth + 40 &&
       cactus.y > cameraY - 80 && cactus.y < cameraY + viewHeight + 20

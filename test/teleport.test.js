@@ -79,8 +79,13 @@ test("teleport validates position and life, isolates combat, and returns to town
 
   a.send({ type: "teleport" });
   await a.next("teleportError");
-  a.send({ type: "move", x: 900, y: 600, facing: { x: 0, y: 1 } });
-  a.send({ type: "teleport" });
+  a.send({ type: "teleport", source: "button" });
+  await a.next("teleportError");
+  a.send({ type: "move", x: 849, y: 620, facing: { x: 0, y: 1 } });
+  a.send({ type: "teleport", source: "walk" });
+  await a.next("teleportError");
+  a.send({ type: "move", x: 900, y: 620, facing: { x: 0, y: 1 } });
+  a.send({ type: "teleport", source: "walk" });
   const entered = await a.next("playerTeleported", (m) => m.player.id === a.joined.id);
   assert.equal(entered.player.mapId, "blank");
   assert.deepEqual(entered.npcs, []);
@@ -96,8 +101,8 @@ test("teleport validates position and life, isolates combat, and returns to town
   assert.equal(a.messages.some((m) => m.type === "shotFired" || m.type === "npcState" ||
     (m.type === "playerHealth" && m.id === a.joined.id)), false);
 
-  b.send({ type: "move", x: 900, y: 600, facing: { x: 0, y: 1 } });
-  b.send({ type: "teleport" });
+  b.send({ type: "move", x: 900, y: 430, facing: { x: 0, y: 1 } });
+  b.send({ type: "teleport", source: "button" });
   await b.next("playerTeleported", (m) => m.player.id === b.joined.id);
   b.send({ type: "move", x: 800, y: 340, facing: { x: 1, y: 0 } });
   await delay(300);

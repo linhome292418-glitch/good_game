@@ -289,14 +289,12 @@ wss.on("connection", (socket) => {
         socket.send(JSON.stringify({ type: "teleportError", error: "請先登入遊戲。" }));
         return;
       }
-      const portal = gameWorld.portal;
-      const nearPortal = player.x >= portal.minX && player.x <= portal.maxX && player.y >= portal.minY;
       if (player.health <= 0 || player.deadUntil > Date.now()) {
         socket.send(JSON.stringify({ type: "teleportError", error: "角色倒下時無法傳送，請等待復活。" }));
         return;
       }
-      const clickedVisiblePortal = message.source === "button" && gameWorld.isPortalVisible(player.x, player.y);
-      if (player.mapId === "town" && !nearPortal && !clickedVisiblePortal) {
+      if (message.source !== "button" ||
+          (player.mapId === "town" && !gameWorld.isPortalVisible(player.x, player.y))) {
         socket.send(JSON.stringify({ type: "teleportError", error: "請前往南方岔路底端或點擊畫面內的傳送入口。" }));
         return;
       }

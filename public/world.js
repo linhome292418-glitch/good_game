@@ -6,7 +6,7 @@
     minY: 210,
     maxY: 635,
     cameraZoom: 1.5,
-    portal: { x: 900, y: 605, minX: 850, maxX: 950, minY: 610 },
+    portal: { x: 900, y: 605 },
     returnPortal: { x: 900, y: 400 },
   };
   world.viewWidth = 1000 / world.cameraZoom;

@@ -86,6 +86,10 @@ test("teleport validates position and life, isolates combat, and returns to town
   await a.next("teleportError");
   a.send({ type: "move", x: 900, y: 620, facing: { x: 0, y: 1 } });
   a.send({ type: "teleport", source: "walk" });
+  await a.next("teleportError");
+  await delay(150);
+  assert.equal(a.messages.some((m) => m.type === "playerTeleported"), false);
+  a.send({ type: "teleport", source: "button" });
   const entered = await a.next("playerTeleported", (m) => m.player.id === a.joined.id);
   assert.equal(entered.player.mapId, "blank");
   assert.deepEqual(entered.npcs, []);
@@ -114,11 +118,11 @@ test("teleport validates position and life, isolates combat, and returns to town
   }
   b.send({ type: "fire" });
   await a.next("playerDied", (m) => m.victimId === a.joined.id);
-  a.send({ type: "teleport" });
+  a.send({ type: "teleport", source: "button" });
   await a.next("teleportError");
   const respawn = await a.next("playerRespawned", (m) => m.player.id === a.joined.id, 4000);
   assert.equal(respawn.player.mapId, "blank");
-  a.send({ type: "teleport" });
+  a.send({ type: "teleport", source: "button" });
   const returned = await a.next("playerTeleported", (m) => m.player.id === a.joined.id);
   assert.equal(returned.player.mapId, "town");
   assert.equal(returned.player.health, 60);

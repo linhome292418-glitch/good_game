@@ -41,7 +41,6 @@ let connected = false;
 let lastFrameTime = performance.now();
 let lastMoveSentTime = 0;
 let teleportPending = false;
-let wasInPortal = false;
 const MOVE_SPEED = 600;
 const NETWORK_SEND_INTERVAL = 20;
 const REMOTE_RENDER_DELAY = 100;
@@ -54,6 +53,7 @@ const WORLD_WIDTH = gameWorld.width;
 const WORLD_HEIGHT = gameWorld.height;
 const CAMERA_ZOOM = gameWorld.cameraZoom;
 const PLAZA_CENTER_X = WORLD_WIDTH / 2;
+const PLAZA_CENTER_Y = 395;
 const TOWN_LAYOUT_SCALE = 0.4;
 const TOWN_LAYOUT_OFFSET_X = (WORLD_WIDTH - 1200) / 2;
 const cacti = [];
@@ -100,7 +100,6 @@ function connect() {
     if (message.type === "joined") {
       selfId = message.id;
       teleportPending = false;
-      wasInPortal = false;
       teleportError.hidden = true;
       players.clear();
       npcs.clear();
@@ -159,7 +158,6 @@ function connect() {
       }
       if (message.player.id === selfId) {
         teleportPending = false;
-        wasInPortal = false;
         teleportError.hidden = true;
         keys.clear();
         shots.length = 0;
@@ -391,7 +389,7 @@ canvas.addEventListener("pointerdown", (event) => {
 });
 fireButton.addEventListener("click", fire);
 
-function requestTeleport(source) {
+function requestTeleport() {
   const self = players.get(selfId);
   if (!self || teleportPending || self.health <= 0 || self.deadUntil > Date.now() ||
       socket?.readyState !== WebSocket.OPEN) return;
@@ -400,10 +398,10 @@ function requestTeleport(source) {
   teleportError.hidden = true;
   teleportButton.disabled = true;
   socket.send(JSON.stringify({ type: "move", x: self.x, y: self.y, facing: self.facing }));
-  socket.send(JSON.stringify({ type: "teleport", source }));
+  socket.send(JSON.stringify({ type: "teleport", source: "button" }));
 }
 
-teleportButton.addEventListener("click", () => requestTeleport("button"));
+teleportButton.addEventListener("click", requestTeleport);
 
 for (const button of document.querySelectorAll(".touch-controls [data-key]")) {
   const key = button.dataset.key;
@@ -442,12 +440,6 @@ function tick(now) {
       }
     }
   }
-
-  const portal = gameWorld.portal;
-  const nearPortal = self && self.x >= portal.minX && self.x <= portal.maxX && self.y >= portal.minY;
-  const inTownPortal = self?.mapId === "town" && nearPortal;
-  if (inTownPortal && !wasInPortal) requestTeleport("walk");
-  wasInPortal = Boolean(inTownPortal);
 
   const renderTime = now - REMOTE_RENDER_DELAY;
   const localPlayer = players.get(selfId);
@@ -679,14 +671,14 @@ function draw() {
   }
 
   ctx.fillStyle = "#a97845";
-  ctx.fillRect(0, 235, WORLD_WIDTH, 110);
+  ctx.fillRect(0, PLAZA_CENTER_Y - 55, WORLD_WIDTH, 110);
   ctx.fillRect(PLAZA_CENTER_X - 56, 0, 112, WORLD_HEIGHT);
   ctx.fillStyle = "#e3bd7f";
-  ctx.fillRect(0, 242, WORLD_WIDTH, 96);
+  ctx.fillRect(0, PLAZA_CENTER_Y - 48, WORLD_WIDTH, 96);
   ctx.fillRect(PLAZA_CENTER_X - 49, 0, 98, WORLD_HEIGHT);
   ctx.fillStyle = "rgba(128, 83, 43, 0.25)";
-  ctx.fillRect(0, 263, WORLD_WIDTH, 3);
-  ctx.fillRect(0, 314, WORLD_WIDTH, 3);
+  ctx.fillRect(0, PLAZA_CENTER_Y - 27, WORLD_WIDTH, 3);
+  ctx.fillRect(0, PLAZA_CENTER_Y + 24, WORLD_WIDTH, 3);
   ctx.fillRect(PLAZA_CENTER_X - 27, 0, 3, WORLD_HEIGHT);
   ctx.fillRect(PLAZA_CENTER_X + 24, 0, 3, WORLD_HEIGHT);
 
@@ -719,20 +711,20 @@ function draw() {
   ctx.save();
   ctx.fillStyle = "#765238";
   ctx.beginPath();
-  ctx.arc(PLAZA_CENTER_X, 395, 118, 0, Math.PI * 2);
+  ctx.arc(PLAZA_CENTER_X, PLAZA_CENTER_Y, 118, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#c5a77a";
   ctx.beginPath();
-  ctx.arc(PLAZA_CENTER_X, 395, 110, 0, Math.PI * 2);
+  ctx.arc(PLAZA_CENTER_X, PLAZA_CENTER_Y, 110, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = "#ead19a";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(PLAZA_CENTER_X, 395, 106, 0, Math.PI * 2);
+  ctx.arc(PLAZA_CENTER_X, PLAZA_CENTER_Y, 106, 0, Math.PI * 2);
   ctx.stroke();
   ctx.save();
   ctx.beginPath();
-  ctx.arc(PLAZA_CENTER_X, 395, 104, 0, Math.PI * 2);
+  ctx.arc(PLAZA_CENTER_X, PLAZA_CENTER_Y, 104, 0, Math.PI * 2);
   ctx.clip();
   const pavingColors = ["#c5a77a", "#c9ad84", "#bea078"];
   for (let row = 0, y = 290; y < 510; row += 1, y += 18) {
@@ -865,6 +857,20 @@ function draw() {
       drawCactus(cactus.x, cactus.y);
     }
   }
+  ctx.beginPath();
+  ctx.ellipse(gameWorld.portal.x, gameWorld.portal.y + 20, 44, 16, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#b0472e";
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#ffe09b";
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(gameWorld.portal.x - 12, gameWorld.portal.y + 18);
+  ctx.lineTo(gameWorld.portal.x, gameWorld.portal.y + 27);
+  ctx.lineTo(gameWorld.portal.x + 12, gameWorld.portal.y + 18);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#ffe09b";
+  ctx.stroke();
   }
 
   const renderTime = performance.now();

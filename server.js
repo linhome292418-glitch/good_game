@@ -149,7 +149,7 @@ function createNpc(index) {
     type: "npc",
     name: NPC_NAMES[index],
     x: randomBetween(80, WORLD_WIDTH - 80),
-    y: randomBetween(220, 625),
+    y: randomBetween(gameWorld.minY + 10, gameWorld.maxY - 10),
     facing: { x: 1, y: 0 },
     direction: { x: 0, y: 0 },
     speed: 0,
@@ -226,7 +226,7 @@ wss.on("connection", (socket) => {
         name: authenticatedName,
         mapId: "town",
         x: WORLD_WIDTH / 2 - 100 + Math.random() * 200,
-        y: 240 + Math.random() * 120,
+        y: gameWorld.height / 2 - 60 + Math.random() * 120,
         facing: { x: 0, y: 1 },
         health: MAX_HEALTH,
         kills: 0,
@@ -301,7 +301,7 @@ wss.on("connection", (socket) => {
 
       player.mapId = player.mapId === "town" ? "blank" : "town";
       player.x = WORLD_WIDTH / 2;
-      player.y = player.mapId === "blank" ? 340 : 560;
+      player.y = player.mapId === "blank" ? gameWorld.height / 2 : gameWorld.portal.y - 60;
       player.facing = { x: 0, y: -1 };
       broadcast({
         type: "playerTeleported",
@@ -403,7 +403,7 @@ wss.on("connection", (socket) => {
       setTimeout(() => {
         if (world.clients.get(target.id) !== target || target.deadUntil !== respawnAt) return;
         target.x = 100 + Math.random() * (WORLD_WIDTH - 200);
-        target.y = 230 + Math.random() * 380;
+        target.y = randomBetween(gameWorld.minY + 20, gameWorld.maxY - 20);
         target.facing = { x: 0, y: 1 };
         target.health = MAX_HEALTH;
         target.deadUntil = 0;
@@ -429,7 +429,7 @@ setInterval(() => {
 
     const distance = npc.speed * NPC_UPDATE_INTERVAL_MS / 1000;
     npc.x = Math.max(60, Math.min(WORLD_WIDTH - 60, npc.x + npc.direction.x * distance));
-    npc.y = Math.max(210, Math.min(635, npc.y + npc.direction.y * distance));
+    npc.y = Math.max(gameWorld.minY, Math.min(gameWorld.maxY, npc.y + npc.direction.y * distance));
     if (npc.direction.x !== 0 || npc.direction.y !== 0) npc.facing = npc.direction;
   }
 

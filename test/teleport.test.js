@@ -8,6 +8,7 @@ const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const { setTimeout: delay } = require("node:timers/promises");
 const WebSocket = require("ws");
+const gameWorld = require("../public/world.js");
 
 async function availablePort() {
   const listener = net.createServer();
@@ -76,15 +77,23 @@ test("teleport validates position and life, isolates combat, and returns to town
   sockets.push(b.socket);
   assert.equal(a.joined.players[0].mapId, "town");
   assert.equal(a.joined.npcs.length, 8);
+  assert.ok(a.joined.npcs.every((npc) => npc.health === 40 &&
+    npc.y >= gameWorld.minY && npc.y <= gameWorld.maxY));
+
+  a.send({ type: "move", x: gameWorld.width + 100, y: gameWorld.height + 100, facing: { x: 0, y: 1 } });
+  const boundary = await a.next("playerMoved", (m) => m.id === a.joined.id);
+  assert.equal(boundary.x, gameWorld.width - gameWorld.minX);
+  assert.equal(boundary.y, gameWorld.maxY);
+  a.send({ type: "move", x: gameWorld.width / 2, y: gameWorld.height / 2, facing: { x: 0, y: 1 } });
 
   a.send({ type: "teleport" });
   await a.next("teleportError");
   a.send({ type: "teleport", source: "button" });
   await a.next("teleportError");
-  a.send({ type: "move", x: 849, y: 620, facing: { x: 0, y: 1 } });
+  a.send({ type: "move", x: gameWorld.portal.x - 50, y: gameWorld.portal.y, facing: { x: 0, y: 1 } });
   a.send({ type: "teleport", source: "walk" });
   await a.next("teleportError");
-  a.send({ type: "move", x: 900, y: 620, facing: { x: 0, y: 1 } });
+  a.send({ type: "move", x: gameWorld.portal.x, y: gameWorld.portal.y, facing: { x: 0, y: 1 } });
   a.send({ type: "teleport", source: "walk" });
   await a.next("teleportError");
   await delay(150);
@@ -96,7 +105,7 @@ test("teleport validates position and life, isolates combat, and returns to town
   await b.next("playerTeleported", (m) => m.player.id === a.joined.id);
 
   a.messages.length = 0;
-  b.send({ type: "move", x: 800, y: 340, facing: { x: 1, y: 0 } });
+  b.send({ type: "move", x: gameWorld.width / 2 - 100, y: gameWorld.height / 2, facing: { x: 1, y: 0 } });
   b.send({ type: "fire" });
   await b.next("shotFired");
   b.send({ type: "chat", text: "hello across maps" });
@@ -105,10 +114,10 @@ test("teleport validates position and life, isolates combat, and returns to town
   assert.equal(a.messages.some((m) => m.type === "shotFired" || m.type === "npcState" ||
     (m.type === "playerHealth" && m.id === a.joined.id)), false);
 
-  b.send({ type: "move", x: 900, y: 430, facing: { x: 0, y: 1 } });
+  b.send({ type: "move", x: gameWorld.portal.x, y: gameWorld.portal.y - 100, facing: { x: 0, y: 1 } });
   b.send({ type: "teleport", source: "button" });
   await b.next("playerTeleported", (m) => m.player.id === b.joined.id);
-  b.send({ type: "move", x: 800, y: 340, facing: { x: 1, y: 0 } });
+  b.send({ type: "move", x: gameWorld.width / 2 - 100, y: gameWorld.height / 2, facing: { x: 1, y: 0 } });
   await delay(300);
   for (const health of [40, 20]) {
     b.send({ type: "fire" });

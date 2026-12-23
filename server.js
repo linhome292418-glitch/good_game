@@ -95,7 +95,7 @@ const server = http.createServer((request, response) => {
       response.end("Not found");
       return;
     }
-    const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+    const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp" };
     response.setHeader("Content-Type", types[path.extname(filePath)] || "application/octet-stream");
     response.end(data);
   });
@@ -225,8 +225,8 @@ wss.on("connection", (socket) => {
         id,
         name: authenticatedName,
         mapId: "town",
-        x: WORLD_WIDTH / 2 - 100 + Math.random() * 200,
-        y: gameWorld.height / 2 - 60 + Math.random() * 120,
+        x: gameWorld.plaza.x - 100 + Math.random() * 200,
+        y: gameWorld.plaza.y - 60 + Math.random() * 120,
         facing: { x: 0, y: 1 },
         health: MAX_HEALTH,
         kills: 0,
@@ -300,7 +300,7 @@ wss.on("connection", (socket) => {
       }
 
       player.mapId = player.mapId === "town" ? "blank" : "town";
-      player.x = WORLD_WIDTH / 2;
+      player.x = player.mapId === "blank" ? WORLD_WIDTH / 2 : gameWorld.portal.x;
       player.y = player.mapId === "blank" ? gameWorld.height / 2 : gameWorld.portal.y - 60;
       player.facing = { x: 0, y: -1 };
       broadcast({

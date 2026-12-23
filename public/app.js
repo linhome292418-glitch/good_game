@@ -52,10 +52,13 @@ const movementKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
 const WORLD_WIDTH = gameWorld.width;
 const WORLD_HEIGHT = gameWorld.height;
 const CAMERA_ZOOM = gameWorld.cameraZoom;
-const forestLayer = document.createElement("canvas");
-forestLayer.width = WORLD_WIDTH;
-forestLayer.height = WORLD_HEIGHT;
-drawForest(forestLayer.getContext("2d"), gameWorld);
+const forestMap = new Image();
+let forestMapLoaded = false;
+forestMap.addEventListener("load", () => { forestMapLoaded = true; });
+forestMap.addEventListener("error", () => {
+  document.getElementById("mapError").hidden = false;
+});
+forestMap.src = "/forest-map.webp";
 
 function recordPosition(player, x, y, time) {
   if (!player.snapshots) {
@@ -485,7 +488,9 @@ function draw() {
   ctx.fillStyle = "#d7b778";
   ctx.fillRect(cameraX, cameraY, viewWidth, viewHeight);
 
-  if (self?.mapId !== "blank") ctx.drawImage(forestLayer, 0, 0);
+  if (self?.mapId !== "blank" && forestMapLoaded) {
+    ctx.drawImage(forestMap, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+  }
 
   const renderTime = performance.now();
   for (let index = shots.length - 1; index >= 0; index--) {

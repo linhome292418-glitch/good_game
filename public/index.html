@@ -18,6 +18,7 @@
       <div class="game-layout">
         <div class="game-board">
           <canvas id="game" width="1000" height="625" aria-label="多人遊戲場景"></canvas>
+          <p id="mapError" class="teleport-error" role="alert" hidden>地圖圖片載入失敗，請重新整理頁面。</p>
           <div class="touch-controls" role="group" aria-label="觸控移動方向">
             <button type="button" data-key="ArrowUp" aria-label="向上移動">▲</button>
             <button type="button" data-key="ArrowLeft" aria-label="向左移動">◀</button>
@@ -89,7 +90,6 @@
       </section>
     </div>
     <script src="/world.js"></script>
-    <script src="/forest.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

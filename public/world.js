@@ -1,13 +1,14 @@
 (function (root) {
   const world = {
-    width: 2700,
-    height: 1020,
+    width: 2800,
+    height: 1575,
     minX: 60,
     minY: 75,
-    maxY: 975,
+    maxY: 1530,
     cameraZoom: 1.5,
-    portal: { x: 1350, y: 930 },
-    returnPortal: { x: 1350, y: 570 },
+    plaza: { x: 1265, y: 715 },
+    portal: { x: 1235, y: 1505 },
+    returnPortal: { x: 1400, y: 847 },
   };
   world.viewWidth = 1000 / world.cameraZoom;
   world.viewHeight = 625 / world.cameraZoom;

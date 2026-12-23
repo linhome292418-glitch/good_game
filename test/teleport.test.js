@@ -135,5 +135,7 @@ test("teleport validates position and life, isolates combat, and returns to town
   const returned = await a.next("playerTeleported", (m) => m.player.id === a.joined.id);
   assert.equal(returned.player.mapId, "town");
   assert.equal(returned.player.health, 60);
+  assert.equal(returned.player.x, gameWorld.portal.x);
+  assert.equal(returned.player.y, gameWorld.portal.y - 60);
   assert.equal(returned.npcs.length, 8);
 });

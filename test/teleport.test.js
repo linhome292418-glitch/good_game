@@ -78,13 +78,40 @@ test("teleport validates position and life, isolates combat, and returns to town
   assert.equal(a.joined.players[0].mapId, "town");
   assert.equal(a.joined.npcs.length, 8);
   assert.ok(a.joined.npcs.every((npc) => npc.health === 40 &&
-    npc.y >= gameWorld.minY && npc.y <= gameWorld.maxY));
+    npc.y >= gameWorld.minY && npc.y <= gameWorld.maxY &&
+    gameWorld.isWalkable(npc.x, npc.y)));
 
-  a.send({ type: "move", x: gameWorld.width + 100, y: gameWorld.height + 100, facing: { x: 0, y: 1 } });
-  const boundary = await a.next("playerMoved", (m) => m.id === a.joined.id);
+  const move = async (c, x, y, facing = { x: 0, y: 1 }) => {
+    c.send({ type: "move", x, y, facing });
+    return c.next("playerMoved", (m) => m.id === c.joined.id);
+  };
+  const wall = gameWorld.buildings[1];
+  const wallY = (wall.top + wall.bottom) / 2;
+  for (const [c, x] of [[a, wall.left - 31], [b, wall.right + 31]]) {
+    await move(c, c.joined.players.find((p) => p.id === c.joined.id).x, 715);
+    await move(c, x, 715);
+    await move(c, x, wallY, { x: 1, y: 0 });
+  }
+  a.send({ type: "fire" });
+  const blockedShot = await a.next("shotFired");
+  assert.equal(blockedShot.impact, true);
+  assert.ok(blockedShot.distance < wall.right - wall.left);
+  await delay(150);
+  assert.equal(b.messages.some((m) => m.type === "playerHealth" && m.id === b.joined.id), false);
+  await move(a, wall.right + 100, wallY);
+  const correction = await a.next("moveCorrection");
+  assert.equal(correction.x, wall.left - gameWorld.characterRadius);
+  await move(a, correction.x, 715);
+  await move(a, gameWorld.plaza.x, 715);
+  await move(b, wall.right + 31, 715);
+  await move(b, gameWorld.plaza.x, 715);
+
+  await move(a, gameWorld.width + 100, 715);
+  const boundary = await move(a, gameWorld.width - gameWorld.minX, gameWorld.height + 100);
   assert.equal(boundary.x, gameWorld.width - gameWorld.minX);
   assert.equal(boundary.y, gameWorld.maxY);
-  a.send({ type: "move", x: gameWorld.width / 2, y: gameWorld.height / 2, facing: { x: 0, y: 1 } });
+  await move(a, gameWorld.portal.x, gameWorld.maxY);
+  await move(a, gameWorld.portal.x, 715);
 
   a.send({ type: "teleport" });
   await a.next("teleportError");

@@ -130,6 +130,14 @@ function randomBetween(min, max) {
   return min + Math.random() * (max - min);
 }
 
+function randomWalkablePosition(mapId, minX, maxX, minY, maxY) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const position = { x: randomBetween(minX, maxX), y: randomBetween(minY, maxY) };
+    if (gameWorld.isWalkable(position.x, position.y, mapId)) return position;
+  }
+  return mapId === "town" ? { ...gameWorld.plaza } : { x: WORLD_WIDTH / 2, y: gameWorld.height / 2 };
+}
+
 function chooseNpcDirection(npc, now) {
   if (Math.random() < 0.2) {
     npc.direction = { x: 0, y: 0 };
@@ -144,12 +152,12 @@ function chooseNpcDirection(npc, now) {
 }
 
 function createNpc(index) {
+  const position = randomWalkablePosition("town", 80, WORLD_WIDTH - 80, gameWorld.minY + 10, gameWorld.maxY - 10);
   const npc = {
     id: `npc-${index + 1}`,
     type: "npc",
     name: NPC_NAMES[index],
-    x: randomBetween(80, WORLD_WIDTH - 80),
-    y: randomBetween(gameWorld.minY + 10, gameWorld.maxY - 10),
+    ...position,
     facing: { x: 1, y: 0 },
     direction: { x: 0, y: 0 },
     speed: 0,
@@ -221,12 +229,13 @@ wss.on("connection", (socket) => {
       }
       authenticatedName = session.name;
       const palette = ["#4d78a8", "#a84f32", "#d4a72c", "#5f8a52", "#7a5b83", "#b86b45"];
+      const position = randomWalkablePosition("town", gameWorld.plaza.x - 100, gameWorld.plaza.x + 100,
+        gameWorld.plaza.y - 60, gameWorld.plaza.y + 60);
       player = {
         id,
         name: authenticatedName,
         mapId: "town",
-        x: gameWorld.plaza.x - 100 + Math.random() * 200,
-        y: gameWorld.plaza.y - 60 + Math.random() * 120,
+        ...position,
         facing: { x: 0, y: 1 },
         health: MAX_HEALTH,
         kills: 0,
@@ -265,8 +274,12 @@ wss.on("connection", (socket) => {
       const x = Number(message.x);
       const y = Number(message.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      player.x = Math.max(gameWorld.minX, Math.min(WORLD_WIDTH - gameWorld.minX, x));
-      player.y = Math.max(gameWorld.minY, Math.min(gameWorld.maxY, y));
+      const position = gameWorld.move(player, { x, y }, player.mapId);
+      player.x = position.x;
+      player.y = position.y;
+      if (Math.abs(x - player.x) > 0.01 || Math.abs(y - player.y) > 0.01) {
+        socket.send(JSON.stringify({ type: "moveCorrection", x: player.x, y: player.y, mapId: player.mapId }));
+      }
 
       const facingX = Number(message.facing?.x);
       const facingY = Number(message.facing?.y);
@@ -316,19 +329,23 @@ wss.on("connection", (socket) => {
       if (player.health <= 0 || player.deadUntil > now || now - lastShotAt < SHOT_COOLDOWN_MS) return;
       lastShotAt = now;
       const { x, y } = player.facing;
+      const wallDistance = gameWorld.wallDistance(player.x, player.y, x, y, SHOT_RANGE + 18, player.mapId);
+      const muzzleDistance = Math.min(18, wallDistance ?? 18);
       const shot = {
         type: "shotFired",
         id,
-        x: player.x + x * 18,
-        y: player.y + y * 18,
+        x: player.x + x * muzzleDistance,
+        y: player.y + y * muzzleDistance,
         dx: x,
         dy: y,
+        distance: wallDistance === null ? SHOT_RANGE : wallDistance - muzzleDistance,
+        impact: wallDistance !== null,
       };
       broadcastToMap(shot, player.mapId);
 
       let target = null;
       let targetType = null;
-      let nearestDistance = SHOT_RANGE;
+      let nearestDistance = shot.distance;
       const candidates = [
         ...[...world.clients.values()]
           .filter((candidate) => candidate.id !== player.id && candidate.mapId === player.mapId)
@@ -402,8 +419,8 @@ wss.on("connection", (socket) => {
       const respawnAt = target.deadUntil;
       setTimeout(() => {
         if (world.clients.get(target.id) !== target || target.deadUntil !== respawnAt) return;
-        target.x = 100 + Math.random() * (WORLD_WIDTH - 200);
-        target.y = randomBetween(gameWorld.minY + 20, gameWorld.maxY - 20);
+        Object.assign(target, randomWalkablePosition(target.mapId, 100, WORLD_WIDTH - 100,
+          gameWorld.minY + 20, gameWorld.maxY - 20));
         target.facing = { x: 0, y: 1 };
         target.health = MAX_HEALTH;
         target.deadUntil = 0;
@@ -428,8 +445,9 @@ setInterval(() => {
     if (npc.direction.x === 0 && npc.direction.y === 0) continue;
 
     const distance = npc.speed * NPC_UPDATE_INTERVAL_MS / 1000;
-    npc.x = Math.max(60, Math.min(WORLD_WIDTH - 60, npc.x + npc.direction.x * distance));
-    npc.y = Math.max(gameWorld.minY, Math.min(gameWorld.maxY, npc.y + npc.direction.y * distance));
+    Object.assign(npc, gameWorld.move(npc, {
+      x: npc.x + npc.direction.x * distance, y: npc.y + npc.direction.y * distance,
+    }));
     if (npc.direction.x !== 0 || npc.direction.y !== 0) npc.facing = npc.direction;
   }
 

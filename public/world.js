@@ -10,6 +10,64 @@
     portal: { x: 1235, y: 1505 },
     returnPortal: { x: 1400, y: 847 },
   };
+  const imageScale = world.width / 1344;
+  world.buildings = [
+    [130, 62, 249, 169], [255, 207, 367, 316], [398, 185, 509, 302],
+    [682, 50, 767, 138], [943, 67, 1029, 149], [687, 190, 817, 303],
+    [846, 219, 938, 307], [1046, 210, 1126, 287], [410, 373, 524, 481],
+    [703, 371, 816, 479], [834, 527, 928, 614], [904, 573, 999, 662],
+  ].map(([left, top, right, bottom]) => ({
+    left: left * imageScale, top: top * imageScale,
+    right: right * imageScale, bottom: bottom * imageScale,
+  }));
+  world.characterRadius = 10;
+
+  world.isWalkable = (x, y, mapId = "town") => mapId !== "town" ||
+    !world.buildings.some((b) => x > b.left - world.characterRadius &&
+      x < b.right + world.characterRadius && y > b.top - world.characterRadius &&
+      y < b.bottom + world.characterRadius);
+
+  world.move = (from, destination, mapId = "town") => {
+    let x = Math.max(world.minX, Math.min(world.width - world.minX, destination.x));
+    let y = Math.max(world.minY, Math.min(world.maxY, destination.y));
+    if (mapId !== "town") return { x, y };
+
+    const radius = world.characterRadius;
+    for (const b of world.buildings) {
+      if (from.y <= b.top - radius || from.y >= b.bottom + radius) continue;
+      if (from.x <= b.left - radius && x > b.left - radius) x = Math.min(x, b.left - radius);
+      if (from.x >= b.right + radius && x < b.right + radius) x = Math.max(x, b.right + radius);
+    }
+    for (const b of world.buildings) {
+      if (x <= b.left - radius || x >= b.right + radius) continue;
+      if (from.y <= b.top - radius && y > b.top - radius) y = Math.min(y, b.top - radius);
+      if (from.y >= b.bottom + radius && y < b.bottom + radius) y = Math.max(y, b.bottom + radius);
+    }
+    return { x, y };
+  };
+
+  world.wallDistance = (x, y, dx, dy, maxDistance, mapId = "town") => {
+    if (mapId !== "town") return null;
+    let nearest = null;
+    for (const b of world.buildings) {
+      let enter = 0;
+      let exit = maxDistance;
+      for (const [origin, direction, min, max] of [
+        [x, dx, b.left, b.right], [y, dy, b.top, b.bottom],
+      ]) {
+        if (direction === 0) {
+          if (origin < min || origin > max) { exit = -1; break; }
+        } else {
+          const a = (min - origin) / direction;
+          const z = (max - origin) / direction;
+          enter = Math.max(enter, Math.min(a, z));
+          exit = Math.min(exit, Math.max(a, z));
+        }
+      }
+      if (enter <= exit && (nearest === null || enter < nearest)) nearest = enter;
+    }
+    return nearest;
+  };
   world.viewWidth = 1000 / world.cameraZoom;
   world.viewHeight = 625 / world.cameraZoom;
   world.cameraFor = (x, y) => ({

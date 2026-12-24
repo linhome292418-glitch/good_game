@@ -136,6 +136,12 @@ function connect() {
         recordPosition(player, message.x, message.y, performance.now());
         if (message.facing) player.facing = message.facing;
       }
+    } else if (message.type === "moveCorrection") {
+      const self = players.get(selfId);
+      if (self && self.mapId === message.mapId) {
+        self.x = message.x;
+        self.y = message.y;
+      }
     } else if (message.type === "playerLeft") {
       players.delete(message.id);
       updateHud();
@@ -422,8 +428,9 @@ function tick(now) {
       const distance = MOVE_SPEED * elapsedSeconds;
       const directionLength = Math.hypot(dx, dy);
       self.facing = { x: dx / directionLength, y: dy / directionLength };
-      self.x = Math.max(gameWorld.minX, Math.min(WORLD_WIDTH - gameWorld.minX, self.x + dx * distance * scale));
-      self.y = Math.max(gameWorld.minY, Math.min(gameWorld.maxY, self.y + dy * distance * scale));
+      Object.assign(self, gameWorld.move(self, {
+        x: self.x + dx * distance * scale, y: self.y + dy * distance * scale,
+      }, self.mapId));
       if (now - lastMoveSentTime >= NETWORK_SEND_INTERVAL) {
         socket.send(JSON.stringify({ type: "move", x: self.x, y: self.y, facing: self.facing }));
         lastMoveSentTime = now;
@@ -496,16 +503,30 @@ function draw() {
   for (let index = shots.length - 1; index >= 0; index--) {
     const shot = shots[index];
     const age = renderTime - shot.startedAt;
-    if (age >= SHOT_LIFETIME) {
+    const impactAt = shot.distance / SHOT_SPEED * 1000;
+    if (age >= (shot.impact ? impactAt + 200 : Math.min(SHOT_LIFETIME, impactAt))) {
       shots.splice(index, 1);
       continue;
     }
 
-    const distance = SHOT_SPEED * age / 1000;
+    const distance = Math.min(shot.distance, SHOT_SPEED * age / 1000);
     const x = shot.x + shot.dx * distance;
     const y = shot.y + shot.dy * distance;
+    if (shot.impact && age >= impactAt) {
+      const size = 5 + 6 * (age - impactAt) / 200;
+      ctx.strokeStyle = "#ffdc80";
+      ctx.lineWidth = 2;
+      for (let ray = 0; ray < 8; ray++) {
+        const angle = ray * Math.PI / 4;
+        ctx.beginPath();
+        ctx.moveTo(x + Math.cos(angle) * 3, y + Math.sin(angle) * 3);
+        ctx.lineTo(x + Math.cos(angle) * size, y + Math.sin(angle) * size);
+        ctx.stroke();
+      }
+      continue;
+    }
     ctx.beginPath();
-    ctx.moveTo(x - shot.dx * 12, y - shot.dy * 12);
+    ctx.moveTo(x - shot.dx * Math.min(distance, 12), y - shot.dy * Math.min(distance, 12));
     ctx.lineTo(x, y);
     ctx.strokeStyle = "#ffcf63";
     ctx.lineWidth = 4;

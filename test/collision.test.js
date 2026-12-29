@@ -37,3 +37,12 @@ test("rays hit the nearest building and ignore walls in the blank map", () => {
   assert.equal(world.wallDistance(b.left - 100, y, 1, 0, 600, "blank"), null);
   assert.equal(world.wallDistance(b.left - 100, y, -1, 0, 50), null);
 });
+
+test("southern forest is reachable without extending the blank map", () => {
+  const entrance = { x: world.portal.x, y: world.portal.y };
+  assert.deepEqual(world.move(entrance, world.forestClearing), world.forestClearing);
+  assert.equal(world.isWalkable(world.forestClearing.x, world.forestClearing.y), true);
+  assert.equal(world.move({ x: 1400, y: 800 }, { x: 1400, y: world.height }, "blank").y,
+    world.originalHeight - 45);
+  assert.equal(world.cameraFor(1400, world.height, "blank").y, world.originalHeight - world.viewHeight);
+});

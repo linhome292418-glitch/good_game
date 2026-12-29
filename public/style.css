@@ -173,6 +173,28 @@ canvas {
   touch-action: manipulation;
 }
 .teleport-button:disabled { opacity: 0.6; cursor: wait; }
+.forest-button {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  border: 1px solid #d5db98;
+  background: #4a6b3b;
+  box-shadow: 0 3px 8px #24150d99;
+  touch-action: manipulation;
+}
+.forest-info {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  left: 10px;
+  max-width: 55%;
+  margin: 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: #344a2aee;
+  font: 13px system-ui, sans-serif;
+}
 .teleport-error {
   position: absolute;
   z-index: 3;

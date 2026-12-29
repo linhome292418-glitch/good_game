@@ -111,6 +111,10 @@ test("teleport validates position and life, isolates combat, and returns to town
   assert.equal(boundary.x, gameWorld.width - gameWorld.minX);
   assert.equal(boundary.y, gameWorld.maxY);
   await move(a, gameWorld.portal.x, gameWorld.maxY);
+  const forest = await move(a, gameWorld.forestClearing.x, gameWorld.forestClearing.y);
+  assert.equal(forest.x, gameWorld.forestClearing.x);
+  assert.equal(forest.y, gameWorld.forestClearing.y);
+  await move(a, gameWorld.portal.x, gameWorld.forestClearing.y);
   await move(a, gameWorld.portal.x, 715);
 
   a.send({ type: "teleport" });
@@ -132,7 +136,7 @@ test("teleport validates position and life, isolates combat, and returns to town
   await b.next("playerTeleported", (m) => m.player.id === a.joined.id);
 
   a.messages.length = 0;
-  b.send({ type: "move", x: gameWorld.width / 2 - 100, y: gameWorld.height / 2, facing: { x: 1, y: 0 } });
+  b.send({ type: "move", x: gameWorld.width / 2 - 100, y: gameWorld.originalHeight / 2, facing: { x: 1, y: 0 } });
   b.send({ type: "fire" });
   await b.next("shotFired");
   b.send({ type: "chat", text: "hello across maps" });
@@ -144,7 +148,7 @@ test("teleport validates position and life, isolates combat, and returns to town
   b.send({ type: "move", x: gameWorld.portal.x, y: gameWorld.portal.y - 100, facing: { x: 0, y: 1 } });
   b.send({ type: "teleport", source: "button" });
   await b.next("playerTeleported", (m) => m.player.id === b.joined.id);
-  b.send({ type: "move", x: gameWorld.width / 2 - 100, y: gameWorld.height / 2, facing: { x: 1, y: 0 } });
+  b.send({ type: "move", x: gameWorld.width / 2 - 100, y: gameWorld.originalHeight / 2, facing: { x: 1, y: 0 } });
   await delay(300);
   for (const health of [40, 20]) {
     b.send({ type: "fire" });

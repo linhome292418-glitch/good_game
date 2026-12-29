@@ -18,6 +18,8 @@ const inventoryList = document.getElementById("inventoryList");
 const fireButton = document.getElementById("fireButton");
 const teleportButton = document.getElementById("teleportButton");
 const teleportError = document.getElementById("teleportError");
+const forestButton = document.getElementById("forestButton");
+const forestInfo = document.getElementById("forestInfo");
 const killBoard = document.getElementById("killBoard");
 const killFeed = document.getElementById("killFeed");
 const healthValue = document.getElementById("healthValue");
@@ -54,11 +56,79 @@ const WORLD_HEIGHT = gameWorld.height;
 const CAMERA_ZOOM = gameWorld.cameraZoom;
 const forestMap = new Image();
 let forestMapLoaded = false;
-forestMap.addEventListener("load", () => { forestMapLoaded = true; });
+const southernForest = document.createElement("canvas");
+southernForest.width = WORLD_WIDTH;
+southernForest.height = WORLD_HEIGHT - gameWorld.originalHeight;
+forestMap.addEventListener("load", () => {
+  drawSouthernForest(southernForest.getContext("2d"));
+  forestMapLoaded = true;
+});
 forestMap.addEventListener("error", () => {
   document.getElementById("mapError").hidden = false;
 });
 forestMap.src = "/forest-map.webp";
+
+function drawSouthernForest(context) {
+  const width = southernForest.width;
+  const height = southernForest.height;
+  const patches = [0, 1234].map((x) => {
+    const tile = document.createElement("canvas");
+    tile.width = 260;
+    tile.height = 230;
+    const tileContext = tile.getContext("2d");
+    tileContext.drawImage(forestMap, x, 0, 110, 97, 0, 0, tile.width, tile.height);
+    tileContext.globalCompositeOperation = "destination-in";
+    const fade = tileContext.createRadialGradient(130, 115, 35, 130, 115, 130);
+    fade.addColorStop(0, "rgba(0,0,0,1)");
+    fade.addColorStop(0.65, "rgba(0,0,0,.95)");
+    fade.addColorStop(1, "rgba(0,0,0,0)");
+    tileContext.fillStyle = fade;
+    tileContext.fillRect(0, 0, tile.width, tile.height);
+    return tile;
+  });
+  context.fillStyle = "#4d713a";
+  context.fillRect(0, 0, width, height);
+  for (let row = -1; row * 145 < height; row++) {
+    for (let column = -1; column * 150 < width; column++) {
+      const tile = patches[((column + row * 3) % patches.length + patches.length) % patches.length];
+      context.drawImage(tile, column * 150 + (row % 2) * 75, row * 145);
+    }
+  }
+
+  context.lineCap = "round";
+  for (const [width, color] of [[165, "#b99561"], [148, "#dfbb81"]]) {
+    context.strokeStyle = color;
+    context.lineWidth = width;
+    context.beginPath();
+    context.moveTo(gameWorld.portal.x, -30);
+    context.bezierCurveTo(1200, 170, 1410, 230, 1450, 430);
+    context.bezierCurveTo(1490, 570, 1590, 730, 1510, height + 40);
+    context.stroke();
+  }
+  const clearingY = gameWorld.forestClearing.y - gameWorld.originalHeight;
+  context.beginPath();
+  context.ellipse(gameWorld.forestClearing.x, clearingY, 170, 115, 0, 0, Math.PI * 2);
+  context.fillStyle = "#b3c779";
+  context.fill();
+  context.strokeStyle = "#8ea75e";
+  context.lineWidth = 6;
+  context.stroke();
+  for (let i = 0; i < 80; i++) {
+    const angle = i * 2.4;
+    const radius = 15 + (i * 43 % 90);
+    const x = gameWorld.forestClearing.x + Math.cos(angle) * radius * 1.5;
+    const y = clearingY + Math.sin(angle) * radius;
+    context.fillStyle = i % 3 ? "#91ad68" : "#d9d59a";
+    context.fillRect(x, y, 3, 2);
+  }
+  context.fillStyle = "#715033";
+  context.fillRect(gameWorld.forestClearing.x - 4, clearingY - 5, 8, 48);
+  context.fillStyle = "#b38451";
+  context.fillRect(gameWorld.forestClearing.x - 28, clearingY - 18, 56, 27);
+  context.strokeStyle = "#5b432f";
+  context.lineWidth = 3;
+  context.strokeRect(gameWorld.forestClearing.x - 28, clearingY - 18, 56, 27);
+}
 
 function recordPosition(player, x, y, time) {
   if (!player.snapshots) {
@@ -398,6 +468,10 @@ function requestTeleport() {
 }
 
 teleportButton.addEventListener("click", requestTeleport);
+forestButton.addEventListener("click", () => {
+  forestInfo.hidden = !forestInfo.hidden;
+  forestButton.setAttribute("aria-expanded", String(!forestInfo.hidden));
+});
 
 for (const button of document.querySelectorAll(".touch-controls [data-key]")) {
   const key = button.dataset.key;
@@ -470,7 +544,7 @@ function draw() {
   const self = players.get(selfId);
   const viewWidth = gameWorld.viewWidth;
   const viewHeight = gameWorld.viewHeight;
-  const camera = self ? gameWorld.cameraFor(self.x, self.y) : { x: 0, y: 0 };
+  const camera = self ? gameWorld.cameraFor(self.x, self.y, self.mapId) : { x: 0, y: 0 };
   const cameraX = camera.x;
   const cameraY = camera.y;
   const portal = self?.mapId === "blank" ? gameWorld.returnPortal : gameWorld.portal;
@@ -485,6 +559,19 @@ function draw() {
     teleportButton.style.left = `${bounds.left - board.left + canvas.clientLeft + (portal.x - cameraX) / viewWidth * canvas.clientWidth}px`;
     teleportButton.style.top = `${bounds.top - board.top + canvas.clientTop + (portal.y - cameraY) / viewHeight * canvas.clientHeight}px`;
   }
+  const clearing = gameWorld.forestClearing;
+  const nearClearing = self?.mapId === "town" && self.health > 0 && self.deadUntil <= Date.now() &&
+    Math.hypot(self.x - clearing.x, self.y - clearing.y) <= 160;
+  forestButton.hidden = !nearClearing;
+  if (nearClearing) {
+    const board = canvas.parentElement.getBoundingClientRect();
+    const bounds = canvas.getBoundingClientRect();
+    forestButton.style.left = `${bounds.left - board.left + canvas.clientLeft + (clearing.x - cameraX) / viewWidth * canvas.clientWidth}px`;
+    forestButton.style.top = `${bounds.top - board.top + canvas.clientTop + (clearing.y - cameraY) / viewHeight * canvas.clientHeight}px`;
+  } else {
+    forestInfo.hidden = true;
+    forestButton.setAttribute("aria-expanded", "false");
+  }
 
   ctx.fillStyle = "#d7b778";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -496,7 +583,8 @@ function draw() {
   ctx.fillRect(cameraX, cameraY, viewWidth, viewHeight);
 
   if (self?.mapId !== "blank" && forestMapLoaded) {
-    ctx.drawImage(forestMap, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    ctx.drawImage(forestMap, 0, 0, WORLD_WIDTH, gameWorld.originalHeight);
+    ctx.drawImage(southernForest, 0, gameWorld.originalHeight);
   }
 
   const renderTime = performance.now();

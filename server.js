@@ -135,7 +135,7 @@ function randomWalkablePosition(mapId, minX, maxX, minY, maxY) {
     const position = { x: randomBetween(minX, maxX), y: randomBetween(minY, maxY) };
     if (gameWorld.isWalkable(position.x, position.y, mapId)) return position;
   }
-  return mapId === "town" ? { ...gameWorld.plaza } : { x: WORLD_WIDTH / 2, y: gameWorld.height / 2 };
+  return mapId === "town" ? { ...gameWorld.plaza } : { x: WORLD_WIDTH / 2, y: gameWorld.originalHeight / 2 };
 }
 
 function chooseNpcDirection(npc, now) {
@@ -314,7 +314,7 @@ wss.on("connection", (socket) => {
 
       player.mapId = player.mapId === "town" ? "blank" : "town";
       player.x = player.mapId === "blank" ? WORLD_WIDTH / 2 : gameWorld.portal.x;
-      player.y = player.mapId === "blank" ? gameWorld.height / 2 : gameWorld.portal.y - 60;
+      player.y = player.mapId === "blank" ? gameWorld.originalHeight / 2 : gameWorld.portal.y - 60;
       player.facing = { x: 0, y: -1 };
       broadcast({
         type: "playerTeleported",
@@ -420,7 +420,7 @@ wss.on("connection", (socket) => {
       setTimeout(() => {
         if (world.clients.get(target.id) !== target || target.deadUntil !== respawnAt) return;
         Object.assign(target, randomWalkablePosition(target.mapId, 100, WORLD_WIDTH - 100,
-          gameWorld.minY + 20, gameWorld.maxY - 20));
+          gameWorld.minY + 20, gameWorld.maxYFor(target.mapId) - 20));
         target.facing = { x: 0, y: 1 };
         target.health = MAX_HEALTH;
         target.deadUntil = 0;

@@ -1,15 +1,19 @@
 (function (root) {
   const world = {
     width: 2800,
-    height: 1575,
+    height: 2575,
+    originalHeight: 1575,
     minX: 60,
     minY: 75,
-    maxY: 1530,
+    maxY: 2530,
     cameraZoom: 1.5,
     plaza: { x: 1265, y: 715 },
     portal: { x: 1235, y: 1505 },
     returnPortal: { x: 1400, y: 847 },
+    forestClearing: { x: 1510, y: 2180 },
   };
+  world.mapHeight = (mapId) => mapId === "blank" ? world.originalHeight : world.height;
+  world.maxYFor = (mapId) => world.mapHeight(mapId) - 45;
   const imageScale = world.width / 1344;
   world.buildings = [
     [130, 62, 249, 169], [255, 207, 367, 316], [398, 185, 509, 302],
@@ -29,7 +33,7 @@
 
   world.move = (from, destination, mapId = "town") => {
     let x = Math.max(world.minX, Math.min(world.width - world.minX, destination.x));
-    let y = Math.max(world.minY, Math.min(world.maxY, destination.y));
+    let y = Math.max(world.minY, Math.min(world.maxYFor(mapId), destination.y));
     if (mapId !== "town") return { x, y };
 
     const radius = world.characterRadius;
@@ -70,9 +74,9 @@
   };
   world.viewWidth = 1000 / world.cameraZoom;
   world.viewHeight = 625 / world.cameraZoom;
-  world.cameraFor = (x, y) => ({
+  world.cameraFor = (x, y, mapId = "town") => ({
     x: Math.max(0, Math.min(world.width - world.viewWidth, x - world.viewWidth / 2)),
-    y: Math.max(0, Math.min(world.height - world.viewHeight, y - world.viewHeight / 2)),
+    y: Math.max(0, Math.min(world.mapHeight(mapId) - world.viewHeight, y - world.viewHeight / 2)),
   });
   world.isPortalVisible = (x, y) => {
     const camera = world.cameraFor(x, y);

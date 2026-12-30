@@ -1,16 +1,16 @@
 (function (root) {
   const world = {
     width: 2800,
-    height: 2575,
+    height: 1575,
     originalHeight: 1575,
     minX: 60,
     minY: 75,
-    maxY: 2530,
+    maxY: 1530,
     cameraZoom: 1.5,
     plaza: { x: 1265, y: 715 },
     portal: { x: 1235, y: 1505 },
     returnPortal: { x: 1400, y: 847 },
-    forestClearing: { x: 1510, y: 2180 },
+    forestClearing: { x: 1510, y: 1050 },
   };
   world.mapHeight = (mapId) => mapId === "blank" ? world.originalHeight : world.height;
   world.maxYFor = (mapId) => world.mapHeight(mapId) - 45;

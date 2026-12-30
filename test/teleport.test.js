@@ -111,10 +111,6 @@ test("teleport validates position and life, isolates combat, and returns to town
   assert.equal(boundary.x, gameWorld.width - gameWorld.minX);
   assert.equal(boundary.y, gameWorld.maxY);
   await move(a, gameWorld.portal.x, gameWorld.maxY);
-  const forest = await move(a, gameWorld.forestClearing.x, gameWorld.forestClearing.y);
-  assert.equal(forest.x, gameWorld.forestClearing.x);
-  assert.equal(forest.y, gameWorld.forestClearing.y);
-  await move(a, gameWorld.portal.x, gameWorld.forestClearing.y);
   await move(a, gameWorld.portal.x, 715);
 
   a.send({ type: "teleport" });
@@ -134,6 +130,11 @@ test("teleport validates position and life, isolates combat, and returns to town
   assert.equal(entered.player.mapId, "blank");
   assert.deepEqual(entered.npcs, []);
   await b.next("playerTeleported", (m) => m.player.id === a.joined.id);
+  a.messages.length = 0;
+  const forest = await move(a, gameWorld.forestClearing.x, gameWorld.forestClearing.y);
+  assert.equal(forest.x, gameWorld.forestClearing.x);
+  assert.equal(forest.y, gameWorld.forestClearing.y);
+  await move(a, gameWorld.width / 2, gameWorld.originalHeight / 2);
 
   a.messages.length = 0;
   b.send({ type: "move", x: gameWorld.width / 2 - 100, y: gameWorld.originalHeight / 2, facing: { x: 1, y: 0 } });

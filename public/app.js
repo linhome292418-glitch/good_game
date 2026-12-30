@@ -58,7 +58,7 @@ const forestMap = new Image();
 let forestMapLoaded = false;
 const southernForest = document.createElement("canvas");
 southernForest.width = WORLD_WIDTH;
-southernForest.height = WORLD_HEIGHT - gameWorld.originalHeight;
+southernForest.height = gameWorld.mapHeight("blank");
 forestMap.addEventListener("load", () => {
   drawSouthernForest(southernForest.getContext("2d"));
   forestMapLoaded = true;
@@ -100,12 +100,12 @@ function drawSouthernForest(context) {
     context.strokeStyle = color;
     context.lineWidth = width;
     context.beginPath();
-    context.moveTo(gameWorld.portal.x, -30);
-    context.bezierCurveTo(1200, 170, 1410, 230, 1450, 430);
-    context.bezierCurveTo(1490, 570, 1590, 730, 1510, height + 40);
+    context.moveTo(gameWorld.returnPortal.x, -30);
+    context.bezierCurveTo(1370, 350, 1440, 610, 1450, 800);
+    context.bezierCurveTo(1490, 970, 1590, 1200, 1510, height + 40);
     context.stroke();
   }
-  const clearingY = gameWorld.forestClearing.y - gameWorld.originalHeight;
+  const clearingY = gameWorld.forestClearing.y;
   context.beginPath();
   context.ellipse(gameWorld.forestClearing.x, clearingY, 170, 115, 0, 0, Math.PI * 2);
   context.fillStyle = "#b3c779";
@@ -560,7 +560,7 @@ function draw() {
     teleportButton.style.top = `${bounds.top - board.top + canvas.clientTop + (portal.y - cameraY) / viewHeight * canvas.clientHeight}px`;
   }
   const clearing = gameWorld.forestClearing;
-  const nearClearing = self?.mapId === "town" && self.health > 0 && self.deadUntil <= Date.now() &&
+  const nearClearing = self?.mapId === "blank" && self.health > 0 && self.deadUntil <= Date.now() &&
     Math.hypot(self.x - clearing.x, self.y - clearing.y) <= 160;
   forestButton.hidden = !nearClearing;
   if (nearClearing) {
@@ -582,9 +582,9 @@ function draw() {
   ctx.fillStyle = "#d7b778";
   ctx.fillRect(cameraX, cameraY, viewWidth, viewHeight);
 
-  if (self?.mapId !== "blank" && forestMapLoaded) {
-    ctx.drawImage(forestMap, 0, 0, WORLD_WIDTH, gameWorld.originalHeight);
-    ctx.drawImage(southernForest, 0, gameWorld.originalHeight);
+  if (forestMapLoaded) {
+    if (self?.mapId === "blank") ctx.drawImage(southernForest, 0, 0);
+    else ctx.drawImage(forestMap, 0, 0, WORLD_WIDTH, gameWorld.originalHeight);
   }
 
   const renderTime = performance.now();

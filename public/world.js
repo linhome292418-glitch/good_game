@@ -8,7 +8,7 @@
     maxY: 1530,
     cameraZoom: 1.5,
     plaza: { x: 1265, y: 715 },
-    portal: { x: 1265, y: 85 },
+    portal: { x: 1235, y: 1505 },
     returnPortal: { x: 1375, y: 85 },
     portalRange: 110,
     forestClearing: { x: 1510, y: 1050 },
@@ -96,7 +96,7 @@
   };
   world.mapEntry = (mapId) => {
     const portal = world.portalFor(mapId);
-    return { x: portal.x, y: portal.y + 65 };
+    return { x: portal.x, y: portal.y + (mapId === "blank" ? 65 : -65) };
   };
   world.isPortalVisible = (x, y, mapId = "town") => {
     const portal = world.portalFor(mapId);

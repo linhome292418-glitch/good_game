@@ -555,7 +555,7 @@ function draw() {
     portal.y >= cameraY && portal.y <= cameraY + viewHeight;
   teleportButton.hidden = !visible || self.health <= 0 || self.deadUntil > Date.now();
   teleportButton.disabled = teleportPending;
-  teleportButton.textContent = self?.mapId === "blank" ? "返回小鎮 ↑" : "進入南部森林 ↑";
+  teleportButton.textContent = self?.mapId === "blank" ? "返回小鎮 ↑" : "進入南部森林 ↓";
   if (visible) {
     const board = canvas.parentElement.getBoundingClientRect();
     const bounds = canvas.getBoundingClientRect();

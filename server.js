@@ -391,13 +391,13 @@ wss.on("connection", (socket) => {
         return;
       }
       if (message.source !== "button" || !gameWorld.isNearPortal(player.x, player.y, player.mapId)) {
-        socket.send(JSON.stringify({ type: "teleportError", error: "請先走到地圖上方的傳送入口再互動。" }));
+        socket.send(JSON.stringify({ type: "teleportError", error: "請先走到傳送入口再互動。" }));
         return;
       }
 
       player.mapId = player.mapId === "town" ? "blank" : "town";
       Object.assign(player, gameWorld.mapEntry(player.mapId));
-      player.facing = { x: 0, y: 1 };
+      player.facing = { x: 0, y: player.mapId === "blank" ? 1 : -1 };
       broadcast({
         type: "playerTeleported",
         player,

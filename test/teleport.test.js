@@ -129,12 +129,16 @@ test("teleport validates position and life, isolates combat, and returns to town
   a.send({ type: "teleport", source: "button" });
   const entered = await a.next("playerTeleported", (m) => m.player.id === a.joined.id);
   assert.equal(entered.player.mapId, "blank");
+  assert.deepEqual({ x: entered.player.x, y: entered.player.y }, gameWorld.mapEntry("blank"));
+  assert.deepEqual(entered.player.facing, { x: 0, y: 1 });
   assert.deepEqual(entered.npcs, []);
   await b.next("playerTeleported", (m) => m.player.id === a.joined.id);
   a.messages.length = 0;
   const forest = await move(a, gameWorld.forestClearing.x, gameWorld.forestClearing.y);
   assert.equal(forest.x, gameWorld.forestClearing.x);
   assert.equal(forest.y, gameWorld.forestClearing.y);
+  a.send({ type: "teleport", source: "button" });
+  await a.next("teleportError");
   await move(a, gameWorld.width / 2, gameWorld.originalHeight / 2);
 
   a.messages.length = 0;
@@ -170,6 +174,7 @@ test("teleport validates position and life, isolates combat, and returns to town
   assert.equal(returned.player.mapId, "town");
   assert.equal(returned.player.health, 60);
   assert.deepEqual({ x: returned.player.x, y: returned.player.y }, gameWorld.mapEntry("town"));
+  assert.deepEqual(returned.player.facing, { x: 0, y: -1 });
   assert.equal(returned.npcs.length, 8);
 });
 

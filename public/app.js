@@ -18,8 +18,9 @@ const inventoryList = document.getElementById("inventoryList");
 const fireButton = document.getElementById("fireButton");
 const teleportButton = document.getElementById("teleportButton");
 const teleportError = document.getElementById("teleportError");
-const forestButton = document.getElementById("forestButton");
-const forestInfo = document.getElementById("forestInfo");
+const chopButton = document.getElementById("chopButton");
+const pickupButton = document.getElementById("pickupButton");
+const resourceMessage = document.getElementById("resourceMessage");
 const killBoard = document.getElementById("killBoard");
 const killFeed = document.getElementById("killFeed");
 const healthValue = document.getElementById("healthValue");
@@ -29,10 +30,13 @@ const respawnCountdown = document.getElementById("respawnCountdown");
 
 const players = new Map();
 const npcs = new Map();
-/** @type {{name: string, slot: string}[]} */
-const equipment = [];
-/** @type {{name: string, quantity: number}[]} */
-const inventory = [];
+const forestTrees = new Map();
+const woodDrops = new Map();
+let axeEquipped = false;
+let woodCount = 0;
+let nearbyTree = null;
+let nearbyWood = null;
+let resourceNoticeUntil = 0;
 const keys = new Set();
 const shots = [];
 let socket;
@@ -56,79 +60,18 @@ const WORLD_HEIGHT = gameWorld.height;
 const CAMERA_ZOOM = gameWorld.cameraZoom;
 const forestMap = new Image();
 let forestMapLoaded = false;
-const southernForest = document.createElement("canvas");
-southernForest.width = WORLD_WIDTH;
-southernForest.height = gameWorld.mapHeight("blank");
+const southernForest = new Image();
+let southernForestLoaded = false;
 forestMap.addEventListener("load", () => {
-  drawSouthernForest(southernForest.getContext("2d"));
   forestMapLoaded = true;
 });
 forestMap.addEventListener("error", () => {
   document.getElementById("mapError").hidden = false;
 });
 forestMap.src = "/forest-map.webp";
-
-function drawSouthernForest(context) {
-  const width = southernForest.width;
-  const height = southernForest.height;
-  const patches = [0, 1234].map((x) => {
-    const tile = document.createElement("canvas");
-    tile.width = 260;
-    tile.height = 230;
-    const tileContext = tile.getContext("2d");
-    tileContext.drawImage(forestMap, x, 0, 110, 97, 0, 0, tile.width, tile.height);
-    tileContext.globalCompositeOperation = "destination-in";
-    const fade = tileContext.createRadialGradient(130, 115, 35, 130, 115, 130);
-    fade.addColorStop(0, "rgba(0,0,0,1)");
-    fade.addColorStop(0.65, "rgba(0,0,0,.95)");
-    fade.addColorStop(1, "rgba(0,0,0,0)");
-    tileContext.fillStyle = fade;
-    tileContext.fillRect(0, 0, tile.width, tile.height);
-    return tile;
-  });
-  context.fillStyle = "#4d713a";
-  context.fillRect(0, 0, width, height);
-  for (let row = -1; row * 145 < height; row++) {
-    for (let column = -1; column * 150 < width; column++) {
-      const tile = patches[((column + row * 3) % patches.length + patches.length) % patches.length];
-      context.drawImage(tile, column * 150 + (row % 2) * 75, row * 145);
-    }
-  }
-
-  context.lineCap = "round";
-  for (const [width, color] of [[165, "#b99561"], [148, "#dfbb81"]]) {
-    context.strokeStyle = color;
-    context.lineWidth = width;
-    context.beginPath();
-    context.moveTo(gameWorld.returnPortal.x, -30);
-    context.bezierCurveTo(1370, 350, 1440, 610, 1450, 800);
-    context.bezierCurveTo(1490, 970, 1590, 1200, 1510, height + 40);
-    context.stroke();
-  }
-  const clearingY = gameWorld.forestClearing.y;
-  context.beginPath();
-  context.ellipse(gameWorld.forestClearing.x, clearingY, 170, 115, 0, 0, Math.PI * 2);
-  context.fillStyle = "#b3c779";
-  context.fill();
-  context.strokeStyle = "#8ea75e";
-  context.lineWidth = 6;
-  context.stroke();
-  for (let i = 0; i < 80; i++) {
-    const angle = i * 2.4;
-    const radius = 15 + (i * 43 % 90);
-    const x = gameWorld.forestClearing.x + Math.cos(angle) * radius * 1.5;
-    const y = clearingY + Math.sin(angle) * radius;
-    context.fillStyle = i % 3 ? "#91ad68" : "#d9d59a";
-    context.fillRect(x, y, 3, 2);
-  }
-  context.fillStyle = "#715033";
-  context.fillRect(gameWorld.forestClearing.x - 4, clearingY - 5, 8, 48);
-  context.fillStyle = "#b38451";
-  context.fillRect(gameWorld.forestClearing.x - 28, clearingY - 18, 56, 27);
-  context.strokeStyle = "#5b432f";
-  context.lineWidth = 3;
-  context.strokeRect(gameWorld.forestClearing.x - 28, clearingY - 18, 56, 27);
-}
+southernForest.addEventListener("load", () => { southernForestLoaded = true; });
+southernForest.addEventListener("error", () => { document.getElementById("mapError").hidden = false; });
+southernForest.src = "/southern-forest.webp";
 
 function recordPosition(player, x, y, time) {
   if (!player.snapshots) {
@@ -159,6 +102,9 @@ function connect() {
     }
     if (message.type === "joined") {
       selfId = message.id;
+      axeEquipped = false;
+      woodCount = message.wood;
+      renderInfoLists();
       teleportPending = false;
       teleportError.hidden = true;
       players.clear();
@@ -235,6 +181,31 @@ function connect() {
       teleportPending = false;
       teleportError.textContent = message.error;
       teleportError.hidden = false;
+    } else if (message.type === "forestState") {
+      forestTrees.clear();
+      woodDrops.clear();
+      for (const tree of message.trees) forestTrees.set(tree.id, tree);
+      for (const drop of message.drops) woodDrops.set(drop.id, drop);
+    } else if (message.type === "axeEquipped") {
+      axeEquipped = message.equipped;
+      renderInfoLists();
+      showResourceNotice(axeEquipped ? "已裝備斧頭" : "已卸下斧頭");
+    } else if (message.type === "treeChopped") {
+      forestTrees.set(message.tree.id, message.tree);
+      if (message.drop) woodDrops.set(message.drop.id, message.drop);
+      const chopper = players.get(message.playerId);
+      if (chopper) chopper.chopAnimation = { startedAt: performance.now(), x: message.tree.x, y: message.tree.y };
+      if (message.playerId === selfId) {
+        showResourceNotice(message.drop ? "砍出一份木頭！" : `樹木耐久：${message.tree.durability} / 3`);
+      }
+    } else if (message.type === "woodPickedUp") {
+      woodDrops.delete(message.id);
+    } else if (message.type === "inventoryUpdate") {
+      woodCount = message.wood;
+      renderInfoLists();
+      showResourceNotice("木頭已存入物品欄");
+    } else if (message.type === "resourceError") {
+      showResourceNotice(message.error);
     } else if (message.type === "chatMessage") {
       appendChatMessage(message.message);
     } else if (message.type === "shotFired") {
@@ -308,6 +279,7 @@ function connect() {
     connected = false;
     teleportPending = false;
     teleportButton.hidden = true;
+    renderInfoLists();
     chatInput.disabled = true;
     chatSend.disabled = true;
     fireButton.disabled = true;
@@ -375,16 +347,19 @@ function renderInfoLists() {
   equipmentList.replaceChildren();
   inventoryList.replaceChildren();
 
-  for (const item of equipment) {
-    const row = document.createElement("li");
-    row.textContent = `${item.slot}：${item.name}`;
-    equipmentList.append(row);
-  }
-  for (const item of inventory) {
-    const row = document.createElement("li");
-    row.textContent = `${item.name} × ${item.quantity}`;
-    inventoryList.append(row);
-  }
+  const equipmentRow = document.createElement("li");
+  const axeButton = document.createElement("button");
+  axeButton.type = "button";
+  axeButton.textContent = axeEquipped ? "斧頭（已裝備，點擊卸下）" : "斧頭（點擊裝備）";
+  axeButton.disabled = !selfId;
+  axeButton.addEventListener("click", () => {
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "equipAxe", equipped: !axeEquipped }));
+  });
+  equipmentRow.append(axeButton);
+  equipmentList.append(equipmentRow);
+  const woodRow = document.createElement("li");
+  woodRow.textContent = `木頭 × ${woodCount}`;
+  inventoryList.append(woodRow);
   for (const [list, emptyText] of [
     [equipmentList, "目前沒有裝備資料"],
     [inventoryList, "目前沒有物品"],
@@ -396,6 +371,12 @@ function renderInfoLists() {
       list.append(row);
     }
   }
+}
+
+function showResourceNotice(text) {
+  resourceNoticeUntil = performance.now() + 2500;
+  resourceMessage.textContent = text;
+  resourceMessage.hidden = false;
 }
 
 renderInfoLists();
@@ -468,10 +449,14 @@ function requestTeleport() {
 }
 
 teleportButton.addEventListener("click", requestTeleport);
-forestButton.addEventListener("click", () => {
-  forestInfo.hidden = !forestInfo.hidden;
-  forestButton.setAttribute("aria-expanded", String(!forestInfo.hidden));
-});
+function resourceAction(type, target) {
+  const self = players.get(selfId);
+  if (!self || !target || teleportPending || socket?.readyState !== WebSocket.OPEN) return;
+  socket.send(JSON.stringify({ type: "move", x: self.x, y: self.y, facing: self.facing }));
+  socket.send(JSON.stringify({ type, id: target.id }));
+}
+chopButton.addEventListener("click", () => resourceAction("chopTree", nearbyTree));
+pickupButton.addEventListener("click", () => resourceAction("pickupWood", nearbyWood));
 
 for (const button of document.querySelectorAll(".touch-controls [data-key]")) {
   const key = button.dataset.key;
@@ -559,18 +544,18 @@ function draw() {
     teleportButton.style.left = `${bounds.left - board.left + canvas.clientLeft + (portal.x - cameraX) / viewWidth * canvas.clientWidth}px`;
     teleportButton.style.top = `${bounds.top - board.top + canvas.clientTop + (portal.y - cameraY) / viewHeight * canvas.clientHeight}px`;
   }
-  const clearing = gameWorld.forestClearing;
-  const nearClearing = self?.mapId === "blank" && self.health > 0 && self.deadUntil <= Date.now() &&
-    Math.hypot(self.x - clearing.x, self.y - clearing.y) <= 160;
-  forestButton.hidden = !nearClearing;
-  if (nearClearing) {
-    const board = canvas.parentElement.getBoundingClientRect();
-    const bounds = canvas.getBoundingClientRect();
-    forestButton.style.left = `${bounds.left - board.left + canvas.clientLeft + (clearing.x - cameraX) / viewWidth * canvas.clientWidth}px`;
-    forestButton.style.top = `${bounds.top - board.top + canvas.clientTop + (clearing.y - cameraY) / viewHeight * canvas.clientHeight}px`;
-  } else {
-    forestInfo.hidden = true;
-    forestButton.setAttribute("aria-expanded", "false");
+  const canInteract = self?.mapId === "blank" && self.health > 0 && self.deadUntil <= Date.now() && !teleportPending;
+  const closest = (items, range) => canInteract
+    ? [...items.values()].map((item) => ({ item, distance: Math.hypot(self.x - item.x, self.y - item.y) }))
+      .filter(({ distance }) => distance <= range).sort((a, b) => a.distance - b.distance)[0]?.item
+    : null;
+  nearbyTree = closest(forestTrees, gameWorld.treeRange);
+  nearbyWood = closest(woodDrops, gameWorld.pickupRange);
+  chopButton.hidden = !nearbyTree;
+  pickupButton.hidden = !nearbyWood;
+  if (performance.now() >= resourceNoticeUntil) {
+    resourceMessage.hidden = !nearbyTree || axeEquipped;
+    resourceMessage.textContent = nearbyTree && !axeEquipped ? "無法砍樹，請裝備斧頭" : "";
   }
 
   ctx.fillStyle = "#d7b778";
@@ -582,9 +567,22 @@ function draw() {
   ctx.fillStyle = "#d7b778";
   ctx.fillRect(cameraX, cameraY, viewWidth, viewHeight);
 
-  if (forestMapLoaded) {
-    if (self?.mapId === "blank") ctx.drawImage(southernForest, 0, 0);
-    else ctx.drawImage(forestMap, 0, 0, WORLD_WIDTH, gameWorld.originalHeight);
+  if (self?.mapId === "blank") {
+    if (southernForestLoaded) ctx.drawImage(southernForest, 0, 0, WORLD_WIDTH, gameWorld.mapHeight("blank"));
+    for (const tree of forestTrees.values()) {
+      ctx.fillStyle = "#392f20";
+      ctx.fillRect(tree.x - 26, tree.y - 46, 52, 9);
+      ctx.fillStyle = "#80b54a";
+      ctx.fillRect(tree.x - 24, tree.y - 44, 48 * tree.durability / 3, 5);
+    }
+    for (const drop of woodDrops.values()) {
+      ctx.fillStyle = "#50311b";
+      ctx.fillRect(drop.x - 14, drop.y - 6, 28, 12);
+      ctx.fillStyle = "#d4a36a";
+      ctx.fillRect(drop.x - 14, drop.y - 6, 7, 12);
+    }
+  } else if (forestMapLoaded) {
+    ctx.drawImage(forestMap, 0, 0, WORLD_WIDTH, gameWorld.originalHeight);
   }
 
   const renderTime = performance.now();
@@ -676,24 +674,35 @@ function draw() {
 
     if (!isNpc) {
       const facing = player.facing || { x: 0, y: 1 };
+      const chop = player.chopAnimation;
+      const progress = chop ? (performance.now() - chop.startedAt) / 300 : 1;
       ctx.save();
-      ctx.translate(x + facing.x * 5, y + facing.y * 1);
-      ctx.rotate(Math.atan2(facing.y, facing.x));
-      ctx.fillStyle = "#443225";
-      ctx.fillRect(-2, -4, 17, 7);
-      ctx.fillStyle = "#24211e";
-      ctx.fillRect(12, -3, 12, 4);
-      ctx.fillStyle = "#745039";
-      ctx.beginPath();
-      ctx.moveTo(2, 2);
-      ctx.lineTo(8, 2);
-      ctx.lineTo(6, 10);
-      ctx.lineTo(1, 8);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = "#2f261f";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+      if (progress < 1) {
+        ctx.translate(x, y);
+        ctx.rotate(Math.atan2(chop.y - y, chop.x - x) - 0.9 + progress * 1.8);
+        ctx.fillStyle = "#79502e";
+        ctx.fillRect(4, -2, 29, 4);
+        ctx.fillStyle = "#c5c6b7";
+        ctx.fillRect(27, -8, 8, 16);
+      } else {
+        ctx.translate(x + facing.x * 5, y + facing.y * 1);
+        ctx.rotate(Math.atan2(facing.y, facing.x));
+        ctx.fillStyle = "#443225";
+        ctx.fillRect(-2, -4, 17, 7);
+        ctx.fillStyle = "#24211e";
+        ctx.fillRect(12, -3, 12, 4);
+        ctx.fillStyle = "#745039";
+        ctx.beginPath();
+        ctx.moveTo(2, 2);
+        ctx.lineTo(8, 2);
+        ctx.lineTo(6, 10);
+        ctx.lineTo(1, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#2f261f";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
       ctx.restore();
     }
 

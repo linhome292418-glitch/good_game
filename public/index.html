@@ -27,8 +27,11 @@
           </div>
           <button id="fireButton" class="fire-button" type="button" aria-label="開火" disabled>開火</button>
           <button id="teleportButton" class="teleport-button" type="button" hidden>傳送至新地圖</button>
-          <button id="forestButton" class="forest-button" type="button" aria-expanded="false" aria-controls="forestInfo" hidden>探索森林</button>
-          <p id="forestInfo" class="forest-info" role="status" hidden>南方森林：林間空地可以自由探索。</p>
+          <div class="resource-actions">
+            <button id="chopButton" type="button" hidden>砍樹</button>
+            <button id="pickupButton" type="button" hidden>撿起木頭</button>
+          </div>
+          <p id="resourceMessage" class="forest-info" role="status" hidden></p>
           <p id="teleportError" class="teleport-error" role="status" hidden></p>
           <div class="game-hud">
             <section class="kill-board" aria-label="擊殺榜">

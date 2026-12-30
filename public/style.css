@@ -173,15 +173,21 @@ canvas {
   touch-action: manipulation;
 }
 .teleport-button:disabled { opacity: 0.6; cursor: wait; }
-.forest-button {
+.resource-actions {
   position: absolute;
   z-index: 3;
-  transform: translate(-50%, -50%);
-  white-space: nowrap;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+}
+.resource-actions button {
   border: 1px solid #d5db98;
   background: #4a6b3b;
   box-shadow: 0 3px 8px #24150d99;
   touch-action: manipulation;
+  white-space: nowrap;
 }
 .forest-info {
   position: absolute;
@@ -313,6 +319,13 @@ canvas {
 @media (max-width: 760px), (pointer: coarse) {
   .game-layout { grid-template-columns: minmax(0, 1fr); }
   .info-panel { height: 400px; }
+
+  .resource-actions {
+    left: auto;
+    right: 94px;
+    transform: none;
+    flex-direction: column;
+  }
 
   .touch-controls {
     position: absolute;

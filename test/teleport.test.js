@@ -19,12 +19,13 @@ async function availablePort() {
   return port;
 }
 
-async function client(port, name) {
+async function client(port, name, action = "register") {
   const response = await fetch(`http://127.0.0.1:${port}/api/auth`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ action: "register", name, password: "test-password" }),
+    body: JSON.stringify({ action, name, password: "test-password" }),
   });
+
   assert.equal(response.status, 200);
   const { token } = await response.json();
   const socket = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -170,4 +171,90 @@ test("teleport validates position and life, isolates combat, and returns to town
   assert.equal(returned.player.x, gameWorld.portal.x);
   assert.equal(returned.player.y, gameWorld.portal.y - 60);
   assert.equal(returned.npcs.length, 8);
+});
+
+test("forest resources are shared, validated, collected once, and saved across restart", async (t) => {
+  const root = path.resolve(__dirname, "..");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "western-resources-"));
+  fs.mkdirSync(path.join(dir, "public"));
+  fs.copyFileSync(path.join(root, "server.js"), path.join(dir, "server.js"));
+  fs.copyFileSync(path.join(root, "public/world.js"), path.join(dir, "public/world.js"));
+  fs.symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"), "dir");
+  const port = await availablePort();
+  let server;
+  const sockets = [];
+  const start = async () => {
+    server = spawn(process.execPath, [path.join(dir, "server.js")], {
+      env: { ...process.env, PORT: String(port) }, stdio: ["ignore", "pipe", "pipe"],
+    });
+    await Promise.race([
+      once(server.stdout, "data"),
+      once(server, "exit").then(() => { throw new Error("Test server exited before starting"); }),
+    ]);
+  };
+  t.after(async () => {
+    for (const socket of sockets) socket.terminate();
+    if (server.exitCode === null && server.signalCode === null) {
+      server.kill("SIGTERM");
+      await once(server, "exit");
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await start();
+  const a = await client(port, "wood_alice");
+  const b = await client(port, "wood_bob");
+  const secondSession = await client(port, "wood_alice", "login");
+  sockets.push(a.socket, b.socket, secondSession.socket);
+  assert.equal(a.joined.wood, 0);
+  const enter = async (c) => {
+    c.send({ type: "move", x: gameWorld.portal.x, y: gameWorld.portal.y });
+    c.send({ type: "teleport", source: "button" });
+    await c.next("playerTeleported", (m) => m.player.id === c.joined.id);
+    return c.next("forestState");
+  };
+  const initial = await enter(a);
+  assert.equal(initial.trees.length, gameWorld.forestTrees.length);
+  const tree = gameWorld.forestTrees.find((item) => item.id === "tree-19");
+  a.send({ type: "chopTree", id: tree.id });
+  await a.next("resourceError");
+  a.send({ type: "move", x: tree.x, y: tree.y });
+  a.send({ type: "chopTree", id: tree.id });
+  assert.match((await a.next("resourceError")).error, /裝備斧頭/);
+  a.send({ type: "equipAxe", equipped: true });
+  await a.next("axeEquipped", (m) => m.equipped);
+  a.send({ type: "chopTree", id: tree.id });
+  assert.equal((await a.next("treeChopped")).tree.durability, 2);
+  const snapshot = await enter(b);
+  assert.equal(snapshot.trees.find((item) => item.id === tree.id).durability, 2);
+  await delay(260);
+  a.send({ type: "chopTree", id: tree.id });
+  assert.equal((await b.next("treeChopped")).tree.durability, 1);
+  await delay(260);
+  a.send({ type: "chopTree", id: tree.id });
+  const finished = await b.next("treeChopped", (m) => m.drop);
+  assert.equal(finished.tree.durability, 3);
+  b.send({ type: "pickupWood", id: finished.drop.id });
+  await b.next("resourceError");
+  const accounts = path.join(dir, "accounts.json");
+  fs.renameSync(accounts, `${accounts}.backup`);
+  fs.mkdirSync(accounts);
+  a.send({ type: "pickupWood", id: finished.drop.id });
+  assert.match((await a.next("resourceError")).error, /無法儲存/);
+  assert.equal(a.messages.some((m) => m.type === "woodPickedUp"), false);
+  fs.rmdirSync(accounts);
+  fs.renameSync(`${accounts}.backup`, accounts);
+  a.send({ type: "pickupWood", id: finished.drop.id });
+  assert.equal((await a.next("inventoryUpdate")).wood, 1);
+  assert.equal((await secondSession.next("inventoryUpdate")).wood, 1);
+  await b.next("woodPickedUp");
+  b.send({ type: "move", x: tree.x, y: tree.y });
+  b.send({ type: "pickupWood", id: finished.drop.id });
+  await b.next("resourceError");
+  for (const socket of sockets) socket.terminate();
+  server.kill("SIGTERM");
+  await once(server, "exit");
+  await start();
+  const restored = await client(port, "wood_alice", "login");
+  sockets.push(restored.socket);
+  assert.equal(restored.joined.wood, 1);
 });

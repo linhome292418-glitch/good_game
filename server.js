@@ -103,6 +103,8 @@ const server = http.createServer((request, response) => {
 
 const wss = new WebSocket.Server({ server });
 const world = { clients: new Map(), npcs: new Map(), sockets: new Set() };
+const trees = new Map(gameWorld.forestTrees.map((tree) => [tree.id, { ...tree, durability: 3 }]));
+const woodDrops = new Map();
 const chatHistory = [];
 const CHAT_HISTORY_LIMIT = 50;
 const MAX_HEALTH = 60;
@@ -212,6 +214,7 @@ wss.on("connection", (socket) => {
   let authenticatedName = null;
   let lastChatAt = 0;
   let lastShotAt = 0;
+  let lastChopAt = 0;
 
   socket.on("message", (raw) => {
     let message;
@@ -240,6 +243,7 @@ wss.on("connection", (socket) => {
         health: MAX_HEALTH,
         kills: 0,
         deadUntil: 0,
+        axeEquipped: false,
         color: palette[Math.floor(Math.random() * palette.length)],
       };
       world.clients.set(id, player);
@@ -251,6 +255,7 @@ wss.on("connection", (socket) => {
         players: [...world.clients.values()],
         npcs: [...world.npcs.values()].map(publicNpcState),
         chatHistory,
+        wood: accounts[authenticatedName].wood ?? 0,
       }));
       broadcast({ type: "playerJoined", player }, socket);
       return;
@@ -266,6 +271,81 @@ wss.on("connection", (socket) => {
       chatHistory.push(chatMessage);
       if (chatHistory.length > CHAT_HISTORY_LIMIT) chatHistory.shift();
       broadcast({ type: "chatMessage", message: chatMessage });
+      return;
+    }
+
+    if (message.type === "equipAxe" && player) {
+      if (typeof message.equipped !== "boolean") {
+        socket.send(JSON.stringify({ type: "resourceError", error: "無效的裝備狀態。" }));
+        return;
+      }
+      player.axeEquipped = message.equipped;
+      socket.send(JSON.stringify({ type: "axeEquipped", equipped: player.axeEquipped }));
+      return;
+    }
+
+    if (message.type === "chopTree" || message.type === "pickupWood") {
+      const fail = (error) => socket.send(JSON.stringify({ type: "resourceError", error }));
+      if (!player || player.mapId !== "blank" || player.health <= 0 || player.deadUntil > Date.now()) {
+        fail("請在森林中且角色存活時操作。");
+        return;
+      }
+      if (message.type === "chopTree") {
+        const tree = trees.get(message.id);
+        if (!tree || Math.hypot(player.x - tree.x, player.y - tree.y) > gameWorld.treeRange) {
+          fail("請靠近樹木再砍伐。");
+          return;
+        }
+        if (!player.axeEquipped) {
+          fail("無法砍樹，請裝備斧頭");
+          return;
+        }
+        const now = Date.now();
+        if (now - lastChopAt < 250) {
+          fail("請稍候再揮斧。");
+          return;
+        }
+        lastChopAt = now;
+        tree.durability -= 1;
+        let drop = null;
+        if (tree.durability === 0) {
+          tree.durability = 3;
+          drop = { id: randomUUID(), x: tree.x, y: tree.y };
+          woodDrops.set(drop.id, drop);
+        }
+        broadcastToMap({ type: "treeChopped", tree, drop, playerId: id }, "blank");
+        return;
+      }
+
+      const drop = woodDrops.get(message.id);
+      if (!drop || Math.hypot(player.x - drop.x, player.y - drop.y) > gameWorld.pickupRange) {
+        fail("木頭不存在或距離太遠。");
+        return;
+      }
+      const account = accounts[authenticatedName];
+      const oldWood = account.wood;
+      account.wood = (oldWood ?? 0) + 1;
+      const temporaryFile = `${accountsFile}.${randomUUID()}.tmp`;
+      try {
+        fs.writeFileSync(temporaryFile, JSON.stringify(accounts, null, 2), { flag: "wx" });
+        fs.renameSync(temporaryFile, accountsFile);
+      } catch (error) {
+        if (oldWood === undefined) delete account.wood;
+        else account.wood = oldWood;
+        console.error("Could not save wood inventory:", error);
+        try { fs.unlinkSync(temporaryFile); } catch (cleanupError) {
+          if (cleanupError.code !== "ENOENT") console.error("Could not remove temporary account file:", cleanupError);
+        }
+        fail("無法儲存木頭，請稍後重試。");
+        return;
+      }
+      woodDrops.delete(drop.id);
+      broadcastToMap({ type: "woodPickedUp", id: drop.id }, "blank");
+      for (const client of world.sockets) {
+        if (client.readyState === WebSocket.OPEN && world.clients.get(client.playerId)?.name === authenticatedName) {
+          client.send(JSON.stringify({ type: "inventoryUpdate", wood: account.wood }));
+        }
+      }
       return;
     }
 
@@ -321,6 +401,9 @@ wss.on("connection", (socket) => {
         player,
         npcs: player.mapId === "town" ? [...world.npcs.values()].map(publicNpcState) : [],
       });
+      if (player.mapId === "blank") {
+        socket.send(JSON.stringify({ type: "forestState", trees: [...trees.values()], drops: [...woodDrops.values()] }));
+      }
       return;
     }
 

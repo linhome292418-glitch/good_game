@@ -11,10 +11,20 @@
     portal: { x: 1235, y: 1505 },
     returnPortal: { x: 1400, y: 847 },
     forestClearing: { x: 1510, y: 1050 },
+    treeRange: 125,
+    pickupRange: 100,
   };
   world.mapHeight = (mapId) => mapId === "blank" ? world.originalHeight : world.height;
   world.maxYFor = (mapId) => world.mapHeight(mapId) - 45;
   const imageScale = world.width / 1344;
+  world.forestTrees = [
+    [70, 125], [195, 158], [133, 239], [262, 96], [328, 175], [390, 108],
+    [487, 167], [787, 84], [856, 199], [923, 126], [1042, 141], [1136, 148],
+    [1192, 240], [1270, 130], [16, 334], [80, 442], [206, 509], [427, 414],
+    [617, 304], [840, 395], [974, 236], [1100, 307], [1253, 338], [1024, 395],
+    [1173, 456], [35, 632], [98, 716], [464, 596], [527, 724], [676, 533],
+    [913, 624], [827, 711], [1000, 713], [1246, 623], [425, 754],
+  ].map(([x, y], index) => ({ id: `tree-${index + 1}`, x: x * imageScale, y: Math.min(y * imageScale, world.maxY) }));
   world.buildings = [
     [130, 62, 249, 169], [255, 207, 367, 316], [398, 185, 509, 302],
     [682, 50, 767, 138], [943, 67, 1029, 149], [687, 190, 817, 303],

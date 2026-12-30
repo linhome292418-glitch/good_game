@@ -164,12 +164,12 @@ test("teleport validates position and life, isolates combat, and returns to town
   await a.next("teleportError");
   const respawn = await a.next("playerRespawned", (m) => m.player.id === a.joined.id, 4000);
   assert.equal(respawn.player.mapId, "blank");
+  await move(a, gameWorld.returnPortal.x, gameWorld.returnPortal.y);
   a.send({ type: "teleport", source: "button" });
   const returned = await a.next("playerTeleported", (m) => m.player.id === a.joined.id);
   assert.equal(returned.player.mapId, "town");
   assert.equal(returned.player.health, 60);
-  assert.equal(returned.player.x, gameWorld.portal.x);
-  assert.equal(returned.player.y, gameWorld.portal.y - 60);
+  assert.deepEqual({ x: returned.player.x, y: returned.player.y }, gameWorld.mapEntry("town"));
   assert.equal(returned.npcs.length, 8);
 });
 
@@ -220,8 +220,18 @@ test("forest resources are shared, validated, collected once, and saved across r
   a.send({ type: "move", x: tree.x, y: tree.y });
   a.send({ type: "chopTree", id: tree.id });
   assert.match((await a.next("resourceError")).error, /裝備斧頭/);
-  a.send({ type: "equipAxe", equipped: true });
-  await a.next("axeEquipped", (m) => m.equipped);
+  a.send({ type: "equipItem", item: "axe" });
+  await a.next("equipmentChanged", (m) => m.playerId === a.joined.id && m.equippedItem === "axe");
+  a.send({ type: "fire" });
+  assert.match((await a.next("equipmentError")).error, /裝備槍枝/);
+  assert.equal(a.messages.some((m) => m.type === "shotFired" && m.id === a.joined.id), false);
+  a.send({ type: "equipItem", item: "gun" });
+  await a.next("equipmentChanged", (m) => m.playerId === a.joined.id && m.equippedItem === "gun");
+  a.send({ type: "fire" });
+  await a.next("shotFired", (m) => m.id === a.joined.id);
+  await delay(260);
+  a.send({ type: "equipItem", item: "axe" });
+  await a.next("equipmentChanged", (m) => m.playerId === a.joined.id && m.equippedItem === "axe");
   a.send({ type: "chopTree", id: tree.id });
   assert.equal((await a.next("treeChopped")).tree.durability, 2);
   const snapshot = await enter(b);

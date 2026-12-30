@@ -8,8 +8,9 @@
     maxY: 1530,
     cameraZoom: 1.5,
     plaza: { x: 1265, y: 715 },
-    portal: { x: 1235, y: 1505 },
-    returnPortal: { x: 1400, y: 847 },
+    portal: { x: 1265, y: 85 },
+    returnPortal: { x: 1375, y: 85 },
+    portalRange: 110,
     forestClearing: { x: 1510, y: 1050 },
     treeRange: 125,
     pickupRange: 100,
@@ -88,10 +89,20 @@
     x: Math.max(0, Math.min(world.width - world.viewWidth, x - world.viewWidth / 2)),
     y: Math.max(0, Math.min(world.mapHeight(mapId) - world.viewHeight, y - world.viewHeight / 2)),
   });
-  world.isPortalVisible = (x, y) => {
-    const camera = world.cameraFor(x, y);
-    return world.portal.x >= camera.x && world.portal.x <= camera.x + world.viewWidth &&
-      world.portal.y >= camera.y && world.portal.y <= camera.y + world.viewHeight;
+  world.portalFor = (mapId) => mapId === "blank" ? world.returnPortal : world.portal;
+  world.isNearPortal = (x, y, mapId) => {
+    const portal = world.portalFor(mapId);
+    return Math.hypot(x - portal.x, y - portal.y) <= world.portalRange;
+  };
+  world.mapEntry = (mapId) => {
+    const portal = world.portalFor(mapId);
+    return { x: portal.x, y: portal.y + 65 };
+  };
+  world.isPortalVisible = (x, y, mapId = "town") => {
+    const portal = world.portalFor(mapId);
+    const camera = world.cameraFor(x, y, mapId);
+    return portal.x >= camera.x && portal.x <= camera.x + world.viewWidth &&
+      portal.y >= camera.y && portal.y <= camera.y + world.viewHeight;
   };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = world;

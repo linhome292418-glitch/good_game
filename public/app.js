@@ -32,7 +32,7 @@ const players = new Map();
 const npcs = new Map();
 const forestTrees = new Map();
 const woodDrops = new Map();
-let axeEquipped = false;
+let equippedItem = "gun";
 let woodCount = 0;
 let nearbyTree = null;
 let nearbyWood = null;
@@ -102,7 +102,7 @@ function connect() {
     }
     if (message.type === "joined") {
       selfId = message.id;
-      axeEquipped = false;
+      equippedItem = "gun";
       woodCount = message.wood;
       renderInfoLists();
       teleportPending = false;
@@ -132,7 +132,7 @@ function connect() {
       for (const chatMessage of message.chatHistory || []) appendChatMessage(chatMessage);
       chatInput.disabled = false;
       chatSend.disabled = false;
-      fireButton.disabled = false;
+      updateFireButton();
       status.textContent = `線上 ${players.size} 人`;
     } else if (message.type === "playerJoined") {
       message.player.snapshots = [{
@@ -186,10 +186,15 @@ function connect() {
       woodDrops.clear();
       for (const tree of message.trees) forestTrees.set(tree.id, tree);
       for (const drop of message.drops) woodDrops.set(drop.id, drop);
-    } else if (message.type === "axeEquipped") {
-      axeEquipped = message.equipped;
+    } else if (message.type === "equipmentChanged") {
+      const player = players.get(message.playerId);
+      if (player) player.equippedItem = message.equippedItem;
+      if (message.playerId === selfId) equippedItem = message.equippedItem;
       renderInfoLists();
-      showResourceNotice(axeEquipped ? "已裝備斧頭" : "已卸下斧頭");
+      updateFireButton();
+      if (message.playerId === selfId) {
+        showResourceNotice(equippedItem === "axe" ? "已裝備斧頭，槍枝已收回裝備欄" : "已裝備槍枝，斧頭已收回裝備欄");
+      }
     } else if (message.type === "treeChopped") {
       forestTrees.set(message.tree.id, message.tree);
       if (message.drop) woodDrops.set(message.drop.id, message.drop);
@@ -205,6 +210,8 @@ function connect() {
       renderInfoLists();
       showResourceNotice("木頭已存入物品欄");
     } else if (message.type === "resourceError") {
+      showResourceNotice(message.error);
+    } else if (message.type === "equipmentError") {
       showResourceNotice(message.error);
     } else if (message.type === "chatMessage") {
       appendChatMessage(message.message);
@@ -238,7 +245,7 @@ function connect() {
       }
       if (message.player.id === selfId) {
         deathOverlay.classList.add("hidden");
-        fireButton.disabled = false;
+        updateFireButton();
       }
       updateHud();
     } else if (message.type === "npcState") {
@@ -347,16 +354,19 @@ function renderInfoLists() {
   equipmentList.replaceChildren();
   inventoryList.replaceChildren();
 
-  const equipmentRow = document.createElement("li");
-  const axeButton = document.createElement("button");
-  axeButton.type = "button";
-  axeButton.textContent = axeEquipped ? "斧頭（已裝備，點擊卸下）" : "斧頭（點擊裝備）";
-  axeButton.disabled = !selfId;
-  axeButton.addEventListener("click", () => {
-    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "equipAxe", equipped: !axeEquipped }));
-  });
-  equipmentRow.append(axeButton);
-  equipmentList.append(equipmentRow);
+  for (const [item, label] of [["gun", "槍枝"], ["axe", "斧頭"]]) {
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = equippedItem === item ? `${label}（使用中）` : `裝備${label}`;
+    button.disabled = !selfId || equippedItem === item;
+    button.setAttribute("aria-pressed", String(equippedItem === item));
+    button.addEventListener("click", () => {
+      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "equipItem", item }));
+    });
+    row.append(button);
+    equipmentList.append(row);
+  }
   const woodRow = document.createElement("li");
   woodRow.textContent = `木頭 × ${woodCount}`;
   inventoryList.append(woodRow);
@@ -377,6 +387,12 @@ function showResourceNotice(text) {
   resourceNoticeUntil = performance.now() + 2500;
   resourceMessage.textContent = text;
   resourceMessage.hidden = false;
+}
+
+function updateFireButton() {
+  const self = players.get(selfId);
+  fireButton.disabled = !selfId || equippedItem !== "gun" || teleportPending ||
+    !self || self.health <= 0 || self.deadUntil > Date.now();
 }
 
 renderInfoLists();
@@ -424,7 +440,8 @@ window.addEventListener("blur", () => keys.clear());
 
 function fire() {
   const self = players.get(selfId);
-  if (!selfId || teleportPending || self?.health <= 0 || self?.deadUntil > Date.now() || socket?.readyState !== WebSocket.OPEN) return;
+  if (!selfId || equippedItem !== "gun" || teleportPending || self?.health <= 0 ||
+      self?.deadUntil > Date.now() || socket?.readyState !== WebSocket.OPEN) return;
   socket.send(JSON.stringify({ type: "fire" }));
 }
 
@@ -532,12 +549,13 @@ function draw() {
   const camera = self ? gameWorld.cameraFor(self.x, self.y, self.mapId) : { x: 0, y: 0 };
   const cameraX = camera.x;
   const cameraY = camera.y;
-  const portal = self?.mapId === "blank" ? gameWorld.returnPortal : gameWorld.portal;
-  const visible = self && portal.x >= cameraX && portal.x <= cameraX + viewWidth &&
+  const portal = self ? gameWorld.portalFor(self.mapId) : gameWorld.portal;
+  const visible = self && gameWorld.isNearPortal(self.x, self.y, self.mapId) &&
+    portal.x >= cameraX && portal.x <= cameraX + viewWidth &&
     portal.y >= cameraY && portal.y <= cameraY + viewHeight;
   teleportButton.hidden = !visible || self.health <= 0 || self.deadUntil > Date.now();
   teleportButton.disabled = teleportPending;
-  teleportButton.textContent = self?.mapId === "blank" ? "返回小鎮" : "往南傳送 ↓";
+  teleportButton.textContent = self?.mapId === "blank" ? "返回小鎮 ↑" : "進入南部森林 ↑";
   if (visible) {
     const board = canvas.parentElement.getBoundingClientRect();
     const bounds = canvas.getBoundingClientRect();
@@ -554,9 +572,10 @@ function draw() {
   chopButton.hidden = !nearbyTree;
   pickupButton.hidden = !nearbyWood;
   if (performance.now() >= resourceNoticeUntil) {
-    resourceMessage.hidden = !nearbyTree || axeEquipped;
-    resourceMessage.textContent = nearbyTree && !axeEquipped ? "無法砍樹，請裝備斧頭" : "";
+    resourceMessage.hidden = !nearbyTree || equippedItem === "axe";
+    resourceMessage.textContent = nearbyTree && equippedItem !== "axe" ? "無法砍樹，請裝備斧頭" : "";
   }
+  updateFireButton();
 
   ctx.fillStyle = "#d7b778";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -677,13 +696,23 @@ function draw() {
       const chop = player.chopAnimation;
       const progress = chop ? (performance.now() - chop.startedAt) / 300 : 1;
       ctx.save();
-      if (progress < 1) {
+      if (player.equippedItem === "axe" && progress < 1) {
         ctx.translate(x, y);
         ctx.rotate(Math.atan2(chop.y - y, chop.x - x) - 0.9 + progress * 1.8);
         ctx.fillStyle = "#79502e";
         ctx.fillRect(4, -2, 29, 4);
         ctx.fillStyle = "#c5c6b7";
         ctx.fillRect(27, -8, 8, 16);
+      } else if (player.equippedItem === "axe") {
+        ctx.translate(x + facing.x * 8, y + facing.y * 3);
+        ctx.rotate(Math.atan2(facing.y, facing.x) - 0.5);
+        ctx.fillStyle = "#79502e";
+        ctx.fillRect(-2, -2, 31, 4);
+        ctx.fillStyle = "#c5c6b7";
+        ctx.fillRect(24, -10, 9, 17);
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(24, -10, 9, 17);
       } else {
         ctx.translate(x + facing.x * 5, y + facing.y * 1);
         ctx.rotate(Math.atan2(facing.y, facing.x));

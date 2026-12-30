@@ -39,7 +39,12 @@ test("rays hit the nearest building and ignore walls in the blank map", () => {
 });
 
 test("southern forest is a separate map and town retains its original boundary", () => {
-  const entrance = { x: world.returnPortal.x, y: world.originalHeight / 2 };
+  const entrance = world.mapEntry("blank");
+  assert.deepEqual(entrance, { x: world.returnPortal.x, y: world.returnPortal.y + 65 });
+  assert.deepEqual(world.mapEntry("town"), { x: world.portal.x, y: world.portal.y + 65 });
+  assert.equal(world.isNearPortal(world.portal.x, world.portal.y, "town"), true);
+  assert.equal(world.isNearPortal(world.portal.x, world.portal.y + world.portalRange + 1, "town"), false);
+  assert.equal(world.isNearPortal(world.returnPortal.x, world.returnPortal.y, "blank"), true);
   assert.deepEqual(world.move(entrance, world.forestClearing, "blank"), world.forestClearing);
   assert.equal(world.isWalkable(world.forestClearing.x, world.forestClearing.y, "blank"), true);
   assert.equal(world.move(world.portal, { x: world.portal.x, y: world.height + 100 }).y, 1530);

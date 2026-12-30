@@ -243,7 +243,7 @@ wss.on("connection", (socket) => {
         health: MAX_HEALTH,
         kills: 0,
         deadUntil: 0,
-        axeEquipped: false,
+        equippedItem: "gun",
         color: palette[Math.floor(Math.random() * palette.length)],
       };
       world.clients.set(id, player);
@@ -274,13 +274,17 @@ wss.on("connection", (socket) => {
       return;
     }
 
-    if (message.type === "equipAxe" && player) {
-      if (typeof message.equipped !== "boolean") {
-        socket.send(JSON.stringify({ type: "resourceError", error: "無效的裝備狀態。" }));
+    if (message.type === "equipItem" && player) {
+      if (message.item !== "gun" && message.item !== "axe") {
+        socket.send(JSON.stringify({ type: "equipmentError", error: "無效的裝備項目。" }));
         return;
       }
-      player.axeEquipped = message.equipped;
-      socket.send(JSON.stringify({ type: "axeEquipped", equipped: player.axeEquipped }));
+      player.equippedItem = message.item;
+      broadcastToMap({
+        type: "equipmentChanged",
+        playerId: player.id,
+        equippedItem: player.equippedItem,
+      }, player.mapId);
       return;
     }
 
@@ -296,7 +300,7 @@ wss.on("connection", (socket) => {
           fail("請靠近樹木再砍伐。");
           return;
         }
-        if (!player.axeEquipped) {
+        if (player.equippedItem !== "axe") {
           fail("無法砍樹，請裝備斧頭");
           return;
         }
@@ -386,16 +390,14 @@ wss.on("connection", (socket) => {
         socket.send(JSON.stringify({ type: "teleportError", error: "角色倒下時無法傳送，請等待復活。" }));
         return;
       }
-      if (message.source !== "button" ||
-          (player.mapId === "town" && !gameWorld.isPortalVisible(player.x, player.y))) {
-        socket.send(JSON.stringify({ type: "teleportError", error: "請前往南方岔路底端或點擊畫面內的傳送入口。" }));
+      if (message.source !== "button" || !gameWorld.isNearPortal(player.x, player.y, player.mapId)) {
+        socket.send(JSON.stringify({ type: "teleportError", error: "請先走到地圖上方的傳送入口再互動。" }));
         return;
       }
 
       player.mapId = player.mapId === "town" ? "blank" : "town";
-      player.x = player.mapId === "blank" ? WORLD_WIDTH / 2 : gameWorld.portal.x;
-      player.y = player.mapId === "blank" ? gameWorld.originalHeight / 2 : gameWorld.portal.y - 60;
-      player.facing = { x: 0, y: -1 };
+      Object.assign(player, gameWorld.mapEntry(player.mapId));
+      player.facing = { x: 0, y: 1 };
       broadcast({
         type: "playerTeleported",
         player,
@@ -409,7 +411,12 @@ wss.on("connection", (socket) => {
 
     if (message.type === "fire" && player) {
       const now = Date.now();
-      if (player.health <= 0 || player.deadUntil > now || now - lastShotAt < SHOT_COOLDOWN_MS) return;
+      if (player.health <= 0 || player.deadUntil > now) return;
+      if (player.equippedItem !== "gun") {
+        socket.send(JSON.stringify({ type: "equipmentError", error: "請先裝備槍枝才能射擊。" }));
+        return;
+      }
+      if (now - lastShotAt < SHOT_COOLDOWN_MS) return;
       lastShotAt = now;
       const { x, y } = player.facing;
       const wallDistance = gameWorld.wallDistance(player.x, player.y, x, y, SHOT_RANGE + 18, player.mapId);
